@@ -1,0 +1,56 @@
+﻿Analyzing smartwallet...                                        
+
+  error - Target of URI doesn't exist: '../providers/general_settings_provider.dart' - lib\core\utils\haptic_helper.dart:3:8 - uri_does_not_exist
+  error - Undefined name 'generalSettingsProvider' - lib\core\utils\haptic_helper.dart:7:30 - undefined_identifier
+  error - Undefined name 'generalSettingsProvider' - lib\core\utils\haptic_helper.dart:14:30 - undefined_identifier
+  error - Undefined name 'generalSettingsProvider' - lib\core\utils\haptic_helper.dart:21:30 - undefined_identifier
+  error - Undefined name 'generalSettingsProvider' - lib\core\utils\haptic_helper.dart:28:30 - undefined_identifier
+warning - The declaration '_showSecurityWarning' isn't referenced - lib\core\widgets\lock_wrapper.dart:97:8 - unused_element
+warning - Unused import: 'package:google_mobile_ads/google_mobile_ads.dart' - lib\features\dashboard\dashboard_screen.dart:28:8 - unused_import
+warning - The value of the local variable 'categories' isn't used - lib\features\dashboard\dashboard_screen.dart:57:11 - unused_local_variable
+   info - 'desiredAccuracy' is deprecated and shouldn't be used. use settings parameter with AndroidSettings, AppleSettings, WebSettings, or LocationSettings - lib\features\dashboard\dashboard_screen.dart:101:9 - deprecated_member_use
+   info - 'timeLimit' is deprecated and shouldn't be used. use settings parameter with AndroidSettings, AppleSettings, WebSettings, or LocationSettings - lib\features\dashboard\dashboard_screen.dart:102:9 - deprecated_member_use
+warning - The declaration '_buildRecentTransactionsHeader' isn't referenced - lib\features\dashboard\dashboard_screen.dart:509:10 - unused_element
+warning - The declaration '_buildTransactionsList' isn't referenced - lib\features\dashboard\dashboard_screen.dart:525:10 - unused_element
+warning - The declaration '_buildSavingsGoalsSection' isn't referenced - lib\features\dashboard\dashboard_screen.dart:596:10 - unused_element
+warning - The value of the local variable 'categories' isn't used - lib\features\dashboard\dashboard_screen.dart:654:11 - unused_local_variable
+   info - Don't use 'BuildContext's across async gaps - lib\features\loans\add_loan_screen.dart:44:28 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\features\loans\add_loan_screen.dart:98:28 - use_build_context_synchronously
+   info - 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. The Android predictive back feature will not work with WillPopScope. This feature was deprecated after v3.12.0-1.0.pre - lib\features\notebook\add_note_screen.dart:203:12 - deprecated_member_use
+   info - Don't use 'BuildContext's across async gaps - lib\features\profile\edit_profile_screen.dart:46:28 - use_build_context_synchronously
+warning - The declaration '_buildSyncCard' isn't referenced - lib\features\profile\profile_screen.dart:233:10 - unused_element
+warning - The declaration '_pickImage' isn't referenced - lib\features\profile\profile_screen.dart:382:16 - unused_element
+warning - The value of the local variable 'isDark' isn't used - lib\features\settings\category_management_screen.dart:14:11 - unused_local_variable
+   info - 'value' is deprecated and shouldn't be used. Use component accessors like .r or .g, or toARGB32 for an explicit conversion - lib\features\settings\category_management_screen.dart:51:58 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use component accessors like .r or .g, or toARGB32 for an explicit conversion - lib\features\settings\category_management_screen.dart:148:70 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use component accessors like .r or .g, or toARGB32 for an explicit conversion - lib\features\settings\category_management_screen.dart:155:55 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use component accessors like .r or .g, or toARGB32 for an explicit conversion - lib\features\settings\category_management_screen.dart:156:58 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use component accessors like .r or .g, or toARGB32 for an explicit conversion - lib\features\settings\category_management_screen.dart:158:52 - deprecated_member_use
+   info - 'Share' is deprecated and shouldn't be used. Use SharePlus instead - lib\features\settings\export_data_screen.dart:177:15 - deprecated_member_use
+   info - 'shareXFiles' is deprecated and shouldn't be used. Use SharePlus.instance.share() instead - lib\features\settings\export_data_screen.dart:177:21 - deprecated_member_use
+   info - The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart' - lib\features\settings\settings_screen.dart:2:8 - unnecessary_import
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\features\settings\settings_screen.dart:114:48 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\features\settings\settings_screen.dart:114:93 - use_build_context_synchronously
+warning - The declaration '_handleFullReset' isn't referenced - lib\features\settings\settings_screen.dart:485:16 - unused_element
+warning - The declaration '_showPremiumFeatureDialog' isn't referenced - lib\features\settings\settings_screen.dart:620:8 - unused_element
+   info - Don't use 'BuildContext's across async gaps - lib\features\settings\settings_screen.dart:661:31 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\features\settings\settings_screen.dart:664:38 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\features\transactions\add_transaction_screen.dart:122:28 - use_build_context_synchronously
+   info - Unnecessary use of multiple underscores - lib\features\transactions\add_transaction_screen.dart:278:32 - unnecessary_underscores
+warning - Unused import: 'package:google_mobile_ads/google_mobile_ads.dart' - lib\features\transactions\history_screen.dart:11:8 - unused_import
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\features\transactions\history_screen.dart:164:31 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\features\transactions\history_screen.dart:165:38 - use_build_context_synchronously
+   info - 'Share' is deprecated and shouldn't be used. Use SharePlus instead - lib\features\transactions\transaction_receipt_screen.dart:87:13 - deprecated_member_use
+   info - 'shareXFiles' is deprecated and shouldn't be used. Use SharePlus.instance.share() instead - lib\features\transactions\transaction_receipt_screen.dart:87:19 - deprecated_member_use
+warning - The declaration '_showDeleteDialog' isn't referenced - lib\features\transactions\transaction_receipt_screen.dart:338:8 - unused_element
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\features\transactions\transaction_receipt_screen.dart:350:31 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\features\transactions\transaction_receipt_screen.dart:351:31 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\features\transactions\transaction_receipt_screen.dart:352:38 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\features\wallet\wallet_screen.dart:469:37 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\features\wallet\wallet_screen.dart:537:35 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\features\wallet\wallet_screen.dart:586:29 - use_build_context_synchronously
+   info - 'isInDebugMode' is deprecated and shouldn't be used. Use WorkmanagerDebug handlers instead. This parameter has no effect - lib\main.dart:148:58 - deprecated_member_use
+   info - The parameter name 'sum' matches a visible type name - lib\providers\accounts_provider.dart:185:30 - avoid_types_as_parameter_names
+   info - The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart' - lib\services\ai_advisor_service.dart:1:8 - unnecessary_import
+   info - 'desiredAccuracy' is deprecated and shouldn't be used. use settings parameter with AndroidSettings, AppleSettings, WebSettings, or LocationSettings - lib\services\location_reminder_service.dart:15:9 - deprecated_member_use
+

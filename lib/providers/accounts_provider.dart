@@ -1,0 +1,166 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:uuid/uuid.dart';
+import 'dart:async';
+import 'profile_manager.dart';
+import '../services/hive_helper.dart';
+import '../models/transaction.dart';
+
+const String accountsBox = 'accounts';
+
+class Account {
+  final String id;
+  final String name;
+  final double balance;
+  final String color;
+  final String type;
+
+  Account({required this.id, required this.name, required this.balance, required this.color, required this.type});
+
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'name': name,
+    'balance': balance,
+    'color': color,
+    'type': type,
+  };
+
+  factory Account.fromMap(Map<dynamic, dynamic> map) {
+    return Account(
+      id: map['id'] ?? '',
+      name: map['name'] ?? '',
+      balance: (map['balance'] ?? 0).toDouble(),
+      color: map['color'] ?? '#10B981',
+      type: map['type'] ?? 'CASH',
+    );
+  }
+}
+
+class AccountsNotifier extends Notifier<List<Account>> {
+  String get _boxName {
+    final profileId = ref.read(profileManagerProvider).activeProfileId;
+    return HiveHelper.getBoxName('accounts', profileId);
+  }
+
+  @override
+  List<Account> build() {
+    ref.watch(profileManagerProvider);
+            
+    final box = Hive.box(_boxName);
+    final accounts = box.values.map((e) => Account.fromMap(Map<String, dynamic>.from(e))).toList();
+    
+    if (accounts.isEmpty) {
+      return [];
+    }
+    return accounts;
+  }
+
+  Future<void> addAccount(String name, double balance, String color, String type) async {
+    final box = Hive.box(_boxName);
+    final id = const Uuid().v4();
+    final newAccount = Account(id: id, name: name, balance: balance, color: color, type: type);
+    
+    // Local first
+    await box.put(id, newAccount.toMap());
+    state = [...state, newAccount];
+  }
+
+  Future<void> updateBalance(String accountId, double newBalance) async {
+    final box = Hive.box(_boxName);
+    final accountMap = box.get(accountId);
+    if (accountMap != null) {
+      final updatedMap = Map<String, dynamic>.from(accountMap);
+      updatedMap['balance'] = newBalance;
+      
+      // Local first
+      await box.put(accountId, updatedMap);
+      final updatedAccount = Account.fromMap(updatedMap);
+      state = [
+        for (final acc in state)
+          if (acc.id == accountId) updatedAccount else acc
+      ];
+    }
+  }
+
+  Future<void> deleteAccount(String accountId) async {
+    final box = Hive.box(_boxName);
+    
+    // Local first
+    await box.delete(accountId);
+    state = state.where((acc) => acc.id != accountId).toList();
+  }
+
+  Future<void> batchProcessTransactions(List<Transaction> transactions) async {
+    final box = Hive.box(_boxName);
+    final currentAccounts = List<Account>.from(state);
+    
+    final accountBalances = <String, double>{};
+    final accountNames = <String, String>{};
+    
+    for (var tx in transactions) {
+      final name = tx.account.trim();
+      final lower = name.toLowerCase();
+      if (lower.isEmpty) continue; // Skip if no account specified
+      
+      accountNames[lower] = name;
+      final change = tx.type == TransactionType.income ? tx.amount : -tx.amount;
+      accountBalances[lower] = (accountBalances[lower] ?? 0.0) + change;
+    }
+    
+    final Map<String, dynamic> boxUpdates = {};
+    bool updated = false;
+    
+    for (var lower in accountBalances.keys) {
+      final originalName = accountNames[lower]!;
+      final netChange = accountBalances[lower]!;
+      
+      Account? existing;
+      try {
+        existing = currentAccounts.firstWhere((a) => a.name.trim().toLowerCase() == lower);
+      } catch (_) {
+        existing = null;
+      }
+      
+      if (existing != null) {
+        final newBalance = existing.balance + netChange;
+        final map = existing.toMap();
+        map['balance'] = newBalance;
+        boxUpdates[existing.id] = map;
+        
+        final index = currentAccounts.indexWhere((a) => a.id == existing!.id);
+        currentAccounts[index] = Account.fromMap(map);
+        updated = true;
+      } else {
+        final id = const Uuid().v4();
+        final newAccount = Account(
+          id: id, 
+          name: originalName, 
+          balance: netChange, 
+          color: '#10B981', 
+          type: 'CASH'
+        );
+        boxUpdates[id] = newAccount.toMap();
+        currentAccounts.add(newAccount);
+        updated = true;
+      }
+    }
+    
+    if (updated) {
+      await box.putAll(boxUpdates);
+      state = currentAccounts;
+    }
+  }
+}
+
+final accountsProvider = NotifierProvider<AccountsNotifier, List<Account>>(() {
+  return AccountsNotifier();
+});
+
+final totalBalanceProvider = Provider<double>((ref) {
+  final accounts = ref.watch(accountsProvider);
+  return accounts.fold(0.0, (total, acc) => total + acc.balance);
+});
+
+final accountsStreamProvider = Provider<AsyncValue<List<Account>>>((ref) {
+  return AsyncValue.data(ref.watch(accountsProvider));
+});

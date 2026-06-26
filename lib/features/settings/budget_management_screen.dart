@@ -1,0 +1,534 @@
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../models/budget_model.dart';
+import '../../models/category_model.dart';
+import '../../models/transaction.dart';
+import '../../providers/budgets_provider.dart';
+import '../../core/utils/currency_formatter.dart';
+import '../../providers/categories_provider.dart';
+import '../../providers/transactions_provider.dart';
+import '../../providers/settings_provider.dart';
+import '../../providers/savings_provider.dart';
+import '../../core/theme/app_theme.dart';
+
+class BudgetManagementScreen extends ConsumerStatefulWidget {
+  const BudgetManagementScreen({super.key});
+
+  @override
+  ConsumerState<BudgetManagementScreen> createState() => _BudgetManagementScreenState();
+}
+
+class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen> {
+  
+  @override
+  Widget build(BuildContext context) {
+    final budgets = ref.watch(budgetsProvider);
+    final allCategories = ref.watch(categoriesProvider);
+    final expenseCategories = allCategories.where((c) => !c.isIncome).toList();
+    final transactions = ref.watch(transactionsProvider);
+    final savingsGoals = ref.watch(savingsGoalsProvider);
+    final currency = ref.watch(currencyProvider);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    final now = DateTime.now();
+
+    // Calculate Totals
+    double totalBudget = 0;
+    double totalSpent = 0;
+    
+    for (var b in budgets) {
+      if (b.month == now.month && b.year == now.year) {
+        totalBudget += b.limitAmount;
+        final cat = allCategories.firstWhere((c) => c.id == b.categoryId, orElse: () => CategoryModel(id: '', name: 'Deleted', iconCodePoint: 0, colorValue: 0));
+        
+        final spent = transactions
+            .where((t) => t.category == cat.name && t.date.month == now.month && t.date.year == now.year && t.type == TransactionType.expense)
+            .fold(0.0, (sum, t) => sum + t.amount);
+            
+        totalSpent += spent;
+      }
+    }
+    
+    double savingsGoal = savingsGoals.fold(0.0, (sum, s) => sum + s.targetAmount);
+    double remaining = totalBudget - totalSpent;
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppBar(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        elevation: 0,
+        centerTitle: true,
+        title: Text('BUDGET MANAGEMENT', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: isDark ? Colors.white.withValues(alpha: 0.5) : Colors.black26)),
+        actions: [
+          IconButton(icon: const Icon(Icons.notifications_outlined), color: isDark ? AppTheme.onPrimary : AppTheme.primaryColor, onPressed: () {}),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        physics: const BouncingScrollPhysics(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildMonthlyOverview(totalBudget, totalSpent, savingsGoal, remaining, currency.symbol, isDark),
+            const SizedBox(height: 16),
+            _buildQuickActions(context, expenseCategories, isDark),
+            const SizedBox(height: 24),
+            _buildCategoryBudgets(context, budgets, allCategories, transactions, now, currency.symbol, isDark),
+            const SizedBox(height: 24),
+            _buildInsights(isDark),
+            const SizedBox(height: 100),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMonthlyOverview(double total, double spent, double savingsGoal, double remaining, String symbol, bool isDark) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: isDark ? AppTheme.darkTheme.cardTheme.color : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.outlineVariant.withValues(alpha: 0.3)),
+        boxShadow: const [BoxShadow(color: Color(0x0D0A3D62), blurRadius: 12, offset: Offset(0, 4))],
+      ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            right: -24,
+            top: -24,
+            child: Icon(Icons.account_balance_wallet, size: 120, color: AppTheme.primaryColor.withValues(alpha: 0.05)),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('MONTHLY BUDGET OVERVIEW', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, letterSpacing: 0.5, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant)),
+              const SizedBox(height: 8),
+              Text('$symbol${NumberFormat('#,##0').format(remaining)}', style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppTheme.primaryColor, fontFamily: 'Inter', letterSpacing: -1)),
+              Text('Remaining balance for ${DateFormat('MMMM').format(DateTime.now())}', style: TextStyle(fontSize: 12, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant)),
+              const SizedBox(height: 24),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _buildStatColumn('TOTAL BUDGET', '$symbol${NumberFormat('#,##0').format(total)}', AppTheme.primaryColor, isDark),
+                  _buildStatColumn('TOTAL SPENT', '$symbol${NumberFormat('#,##0').format(spent)}', AppTheme.primaryColor, isDark),
+                  _buildStatColumn('SAVINGS GOAL', '$symbol${NumberFormat('#,##0').format(savingsGoal)}', AppTheme.secondaryColor, isDark),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatColumn(String label, String value, Color valueColor, bool isDark) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, letterSpacing: 0.5, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant)),
+        const SizedBox(height: 4),
+        Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: isDark ? valueColor : valueColor)),
+      ],
+    );
+  }
+
+  Widget _buildQuickActions(BuildContext context, List<CategoryModel> categories, bool isDark) {
+    return Row(
+      children: [
+        Expanded(
+          flex: 4,
+          child: GestureDetector(
+            onTap: () => _showBudgetDialog(context, ref, categories, isDark),
+            child: Container(
+              height: 100,
+              decoration: BoxDecoration(
+                color: AppTheme.primaryColor,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [BoxShadow(color: AppTheme.primaryColor.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 4))],
+              ),
+              child: const Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.add_circle, color: Colors.white, size: 32),
+                  SizedBox(height: 8),
+                  Text('Set New Budget', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          flex: 5,
+          child: Container(
+            height: 100,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              color: AppTheme.secondaryContainer,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.trending_up, color: AppTheme.secondaryColor, size: 28),
+                SizedBox(height: 4),
+                Text('Spending is 12% lower than last month', textAlign: TextAlign.center, style: TextStyle(color: AppTheme.onSecondaryContainer, fontWeight: FontWeight.bold, fontSize: 12)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCategoryBudgets(BuildContext context, List<BudgetModel> budgets, List<CategoryModel> allCategories, List<Transaction> transactions, DateTime now, String symbol, bool isDark) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('Category Budgets', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppTheme.primaryColor)),
+            Text('Manage All', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.primaryColor)),
+          ],
+        ),
+        const SizedBox(height: 16),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 16,
+            mainAxisSpacing: 16,
+            childAspectRatio: 0.85,
+          ),
+          itemCount: budgets.length + 1,
+          itemBuilder: (context, index) {
+            if (index == budgets.length) {
+              return _buildAddCategoryBudgetCard(context, allCategories, isDark);
+            }
+            final budget = budgets[index];
+            final category = allCategories.firstWhere((c) => c.id == budget.categoryId, orElse: () => CategoryModel(id: '', name: 'Deleted', iconCodePoint: 0, colorValue: 0));
+            
+            final spent = transactions
+                .where((t) => t.category == category.name && t.date.month == budget.month && t.date.year == budget.year && t.type == TransactionType.expense)
+                .fold(0.0, (sum, t) => sum + t.amount);
+            
+            return _buildCategoryBudgetCard(budget, category, spent, symbol, isDark);
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCategoryBudgetCard(BudgetModel budget, CategoryModel category, double spent, String symbol, bool isDark) {
+    final double percent = budget.limitAmount > 0 ? (spent / budget.limitAmount).clamp(0.0, 1.0) : 0;
+    final bool isOver = spent > budget.limitAmount;
+    final bool isCritical = percent >= 0.9 && !isOver;
+    final bool isWarning = percent >= 0.75 && !isCritical && !isOver;
+
+    Color borderColor = AppTheme.outlineVariant.withValues(alpha: 0.3);
+    Color statusColor = AppTheme.onSurfaceVariant;
+    String statusText = 'HEALTHY';
+    Color barColor = AppTheme.secondaryColor;
+    Color barBgColor = AppTheme.secondaryContainer.withValues(alpha: 0.2);
+
+    if (isOver || isCritical) {
+      borderColor = const Color(0xFFEF4444);
+      statusColor = const Color(0xFFEF4444);
+      statusText = 'CRITICAL';
+      barColor = const Color(0xFFEF4444);
+      barBgColor = const Color(0xFFFEE2E2);
+    } else if (isWarning) {
+      borderColor = Colors.orange.withValues(alpha: 0.5);
+      statusColor = Colors.orange[700]!;
+      statusText = 'REACHING LIMIT';
+      barColor = Colors.orange;
+      barBgColor = Colors.orange[100]!;
+    } else {
+      statusText = 'ON TRACK';
+    }
+
+    return GestureDetector(
+      onLongPress: () => _confirmDelete(context, ref, budget),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: isDark ? AppTheme.darkTheme.cardTheme.color : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: borderColor),
+          boxShadow: const [BoxShadow(color: Color(0x0A0A3D62), blurRadius: 8, offset: Offset(0, 4))],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(color: Color(category.colorValue).withValues(alpha: 0.1), shape: BoxShape.circle),
+                      // ignore: non_const_argument_for_const_parameter
+                      child: Icon(IconData(category.iconCodePoint, fontFamily: 'MaterialIcons'), color: Color(category.colorValue), size: 16),
+                    ),
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(category.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: isDark ? Colors.white : AppTheme.primaryColor)),
+                        Text(statusText, style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold, letterSpacing: 0.5, color: statusColor)),
+                      ],
+                    ),
+                  ],
+                ),
+                if (isOver || isCritical) const Icon(Icons.warning, color: Color(0xFFEF4444), size: 16),
+              ],
+            ),
+            const Spacer(),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Spent $symbol${NumberFormat('#,##0').format(spent)}', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: isOver ? const Color(0xFFEF4444) : (isDark ? Colors.white : AppTheme.onSurface))),
+                Text('of $symbol${NumberFormat('#,##0').format(budget.limitAmount)}', style: TextStyle(fontSize: 10, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Container(
+              height: 6,
+              width: double.infinity,
+              decoration: BoxDecoration(color: isDark ? Colors.white10 : barBgColor, borderRadius: BorderRadius.circular(3)),
+              child: FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: percent,
+                child: Container(decoration: BoxDecoration(color: barColor, borderRadius: BorderRadius.circular(3))),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              isOver ? 'Limit exceeded!' : '$symbol${NumberFormat('#,##0').format(budget.limitAmount - spent)} left',
+              style: TextStyle(fontSize: 10, color: isOver ? const Color(0xFFEF4444) : (isDark ? Colors.white54 : AppTheme.onSurfaceVariant)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAddCategoryBudgetCard(BuildContext context, List<CategoryModel> allCategories, bool isDark) {
+    return GestureDetector(
+      onTap: () => _showBudgetDialog(context, ref, allCategories.where((c) => !c.isIncome).toList(), isDark),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppTheme.outlineVariant.withValues(alpha: 0.5), style: BorderStyle.none),
+        ),
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: AppTheme.outlineVariant, style: BorderStyle.solid), // Should be dashed but flutter doesn't support dashed borders out of the box easily, using solid.
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.add_circle, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant, size: 36),
+              const SizedBox(height: 8),
+              Text('Add Category', style: TextStyle(color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant, fontWeight: FontWeight.bold)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInsights(bool isDark) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppTheme.primaryContainer,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 80,
+            height: 80,
+            child: Stack(
+              children: [
+                Center(
+                  child: SizedBox(
+                    width: 70,
+                    height: 70,
+                    child: CircularProgressIndicator(
+                      value: 0.7,
+                      strokeWidth: 8,
+                      backgroundColor: Colors.white.withValues(alpha: 0.2),
+                      valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.secondaryColor),
+                    ),
+                  ),
+                ),
+                const Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('70%', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                      Text('SAVED', style: TextStyle(color: Colors.white70, fontSize: 8, letterSpacing: 0.5)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 20),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Smart Insights', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
+                const SizedBox(height: 8),
+                Text('Based on your current spending velocity, you are projected to save ৳18,400 by the end of the month.', style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 12)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showBudgetDialog(BuildContext context, WidgetRef ref, List<CategoryModel> categories, bool isDark) {
+    if (categories.isEmpty) return;
+
+    final amountController = TextEditingController();
+    String selectedCategoryId = categories.first.id;
+    DateTime selectedMonth = DateTime.now();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) => Container(
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+          ),
+          padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom, left: 24, right: 24, top: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(width: 40, height: 4, decoration: BoxDecoration(color: isDark ? Colors.white10 : Colors.grey[200], borderRadius: BorderRadius.circular(2))),
+              const SizedBox(height: 24),
+              const Text('SET NEW BUDGET', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 1)),
+              const SizedBox(height: 24),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  color: isDark ? AppTheme.darkTheme.cardTheme.color : Colors.white,
+                  border: Border.all(color: AppTheme.outlineVariant),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: selectedCategoryId,
+                    isExpanded: true,
+                    dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+                    items: categories.map<DropdownMenuItem<String>>((c) => DropdownMenuItem(
+                      value: c.id,
+                      child: Row(
+                        children: [
+                          // ignore: non_const_argument_for_const_parameter
+                          Icon(IconData(c.iconCodePoint, fontFamily: 'MaterialIcons'), color: Color(c.colorValue), size: 20),
+                          const SizedBox(width: 12),
+                          Text(c.name, style: TextStyle(fontWeight: FontWeight.w600, color: isDark ? Colors.white : AppTheme.primaryColor)),
+                        ],
+                      ),
+                    )).toList(),
+                    onChanged: (val) => setModalState(() => selectedCategoryId = val!),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: amountController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [CurrencyInputFormatter()],
+                autofocus: true,
+                style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppTheme.primaryColor),
+                decoration: InputDecoration(
+                  labelText: 'Budget Limit',
+                  labelStyle: TextStyle(color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant),
+                  hintText: '0.00',
+                  hintStyle: TextStyle(color: isDark ? Colors.white24 : AppTheme.outlineVariant),
+                  filled: true,
+                  fillColor: isDark ? AppTheme.darkTheme.cardTheme.color : Colors.white,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: AppTheme.outlineVariant)),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: AppTheme.outlineVariant)),
+                  prefixIcon: const Icon(Icons.account_balance_wallet, color: AppTheme.primaryColor),
+                ),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: () {
+                  if (amountController.text.isNotEmpty) {
+                    final budget = BudgetModel(
+                      id: const Uuid().v4(),
+                      categoryId: selectedCategoryId,
+                      limitAmount: double.parse(amountController.text.replaceAll(',', '')),
+                      month: selectedMonth.month,
+                      year: selectedMonth.year,
+                    );
+                    ref.read(budgetsProvider.notifier).setBudget(budget);
+                    Navigator.pop(context);
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 56),
+                  backgroundColor: AppTheme.primaryColor,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                ),
+                child: const Text('ACTIVATE BUDGET', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              ),
+              const SizedBox(height: 24),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _confirmDelete(BuildContext context, WidgetRef ref, BudgetModel budget) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E293B) : Colors.white,
+        title: const Text('Remove Budget?', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: const Text('Are you sure you want to stop tracking this budget?'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel', style: TextStyle(color: Colors.grey))),
+          ElevatedButton(
+            onPressed: () {
+              ref.read(budgetsProvider.notifier).deleteBudget(budget.id);
+              Navigator.pop(context);
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "480017297442",
+    "project_id": "smart-wallet-8a195",
+    "storage_bucket": "smart-wallet-8a195.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:480017297442:android:3d9f0cee28491b90ca1a7b",
+        "android_client_info": {
+          "package_name": "com.hishabio.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "480017297442-uli15mile4qh9mb58jio3s3mrj3ro6ob.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hishabio.app",
+            "certificate_hash": "cafe242b0f1eb74bb72b16206654c9cf2785c954"
+          }
+        },
+        {
+          "client_id": "480017297442-9276k2mudsdfp4k4kn11qs4van37mb3o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCBn_f0JpPJJezblFDTyc8Pk_4BaoYluno"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "480017297442-9276k2mudsdfp4k4kn11qs4van37mb3o.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
