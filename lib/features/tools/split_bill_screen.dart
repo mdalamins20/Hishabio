@@ -285,7 +285,6 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
   Widget build(BuildContext context) {
     _syncProfileName();
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final currency = ref.watch(currencyProvider);
     final splitData = ref.watch(splitBillProvider);
 
@@ -294,13 +293,13 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
       appBar: AppBar(
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
-          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarIconBrightness: theme.brightness == Brightness.dark ? Brightness.light : Brightness.dark,
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          color: isDark ? AppTheme.onPrimary : AppTheme.primaryColor,
+          color: theme.colorScheme.onSurface,
           onPressed: () => Navigator.pop(context),
         ),
         centerTitle: true,
@@ -310,9 +309,7 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
             fontSize: 14,
             fontWeight: FontWeight.w900,
             letterSpacing: 2,
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.5)
-                : Colors.black26,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
           ),
         ),
         actions: [
@@ -363,29 +360,29 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
       ),
       body: Column(
         children: [
-          _buildSummaryHeader(isDark, currency.symbol, splitData),
+          _buildSummaryHeader(theme, currency.symbol, splitData),
           Expanded(
             child: TabBarView(
               controller: _tabController,
               children: [
-                _buildMembersTab(isDark, currency.symbol, splitData),
-                _buildExpensesTab(isDark, currency.symbol, splitData),
+                _buildMembersTab(theme, currency.symbol, splitData),
+                _buildExpensesTab(theme, currency.symbol, splitData),
               ],
             ),
           ),
-          _buildBottomBar(isDark, currency.symbol, splitData),
+          _buildBottomBar(theme, currency.symbol, splitData),
         ],
       ),
     );
   }
 
-  Widget _buildSummaryHeader(bool isDark, String symbol, SplitBillState state) {
+  Widget _buildSummaryHeader(ThemeData theme, String symbol, SplitBillState state) {
     return Container(
       margin: const EdgeInsets.all(24),
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: isDark
+          colors: theme.brightness == Brightness.dark
               ? [const Color(0xFF1E293B), const Color(0xFF0F172A)]
               : [const Color(0xFF334155), const Color(0xFF1E293B)],
           begin: Alignment.topLeft,
@@ -458,7 +455,7 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
     );
   }
 
-  Widget _buildMembersTab(bool isDark, String symbol, SplitBillState state) {
+  Widget _buildMembersTab(ThemeData theme, String symbol, SplitBillState state) {
     return ListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       itemCount: state.members.length,
@@ -466,15 +463,19 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
         return _MemberListItem(
           member: state.members[index],
           index: index,
-          isDark: isDark,
+          theme: theme,
           symbol: symbol,
+          onEdit: () => _showAddEditMemberDialog(ref, symbol, editIndex: index),
+          onDelete: () {
+            ref.read(splitBillProvider.notifier).removeMember(index);
+          },
           key: ValueKey(index),
         );
       },
     );
   }
 
-  Widget _buildExpensesTab(bool isDark, String symbol, SplitBillState state) {
+  Widget _buildExpensesTab(ThemeData theme, String symbol, SplitBillState state) {
     if (state.expenses.isEmpty) {
       return Center(
         child: Column(
@@ -483,13 +484,13 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
             Icon(
               Icons.receipt_long_rounded,
               size: 64,
-              color: isDark ? Colors.white10 : Colors.grey[200],
+              color: theme.colorScheme.surfaceContainer,
             ),
             const SizedBox(height: 16),
             Text(
               'No expenses yet',
               style: TextStyle(
-                color: isDark ? Colors.white24 : Colors.grey[400],
+                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -502,45 +503,58 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
       itemCount: state.expenses.length,
       itemBuilder: (context, index) {
         final e = state.expenses[index];
-        return Dismissible(
-          key: Key(e.date.toString()),
-          direction: DismissDirection.endToStart,
-          background: Container(
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 20),
-            color: Colors.red,
-            child: const Icon(Icons.delete, color: Colors.white),
+        return ListTile(
+          onLongPress: () {
+            showDialog(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text('Delete Expense?'),
+                content: Text('Are you sure you want to delete "${e.title}"?'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancel'),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      ref.read(splitBillProvider.notifier).removeExpense(index);
+                      Navigator.pop(context);
+                    },
+                    child: const Text(
+                      'Delete',
+                      style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+          contentPadding: const EdgeInsets.symmetric(vertical: 8),
+          title: Text(
+            e.title,
+            style: const TextStyle(fontWeight: FontWeight.bold),
           ),
-          onDismissed: (_) =>
-              ref.read(splitBillProvider.notifier).removeExpense(index),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(vertical: 8),
-            title: Text(
-              e.title,
-              style: const TextStyle(fontWeight: FontWeight.bold),
+          subtitle: Text(
+            DateFormat('MMM dd, hh:mm a').format(e.date),
+            style: const TextStyle(fontSize: 12),
+          ),
+          trailing: Text(
+            '$symbol${NumberFormat('#,##0.00').format(e.amount)}',
+            style: const TextStyle(
+              fontWeight: FontWeight.w900,
+              color: Colors.redAccent,
             ),
-            subtitle: Text(
-              DateFormat('MMM dd, hh:mm a').format(e.date),
-              style: const TextStyle(fontSize: 12),
+          ),
+          leading: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.orange.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
             ),
-            trailing: Text(
-              '$symbol${NumberFormat('#,##0.00').format(e.amount)}',
-              style: const TextStyle(
-                fontWeight: FontWeight.w900,
-                color: Colors.redAccent,
-              ),
-            ),
-            leading: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.orange.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.shopping_bag_rounded,
-                color: Colors.orange,
-                size: 20,
-              ),
+            child: const Icon(
+              Icons.shopping_bag_rounded,
+              color: Colors.orange,
+              size: 20,
             ),
           ),
         );
@@ -548,11 +562,11 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
     );
   }
 
-  Widget _buildBottomBar(bool isDark, String symbol, SplitBillState state) {
+  Widget _buildBottomBar(ThemeData theme, String symbol, SplitBillState state) {
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: theme.cardTheme.color,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
         boxShadow: [
           BoxShadow(
@@ -583,7 +597,7 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
                     style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w900,
-                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                      color: theme.colorScheme.onSurface,
                     ),
                   ),
                 ],
@@ -596,7 +610,7 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
                       final isDeposit = _tabController.index == 0;
                       return IconButton(
                         onPressed: () => isDeposit
-                            ? ref.read(splitBillProvider.notifier).addMember('')
+                            ? _showAddEditMemberDialog(ref, symbol)
                             : _addExpense(),
                         icon: Container(
                           padding: const EdgeInsets.all(8),
@@ -800,6 +814,83 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
       ),
     );
   }
+
+  void _showAddEditMemberDialog(WidgetRef ref, String symbol, {int? editIndex}) {
+    final state = ref.read(splitBillProvider);
+    final isEditing = editIndex != null;
+    final member = isEditing ? state.members[editIndex] : null;
+
+    final nameController = TextEditingController(text: member?.name ?? '');
+    final depositController = TextEditingController(
+      text: member == null || member.deposit == 0 ? '' : member.deposit.toStringAsFixed(0),
+    );
+    final formKey = GlobalKey<FormState>();
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        final theme = Theme.of(context);
+
+        return AlertDialog(
+          backgroundColor: theme.cardTheme.color,
+          title: Text(
+            isEditing ? 'Edit Member' : 'Add Member',
+            style: TextStyle(fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
+          ),
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: nameController,
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'Member Name'),
+                  validator: (val) => val == null || val.trim().isEmpty ? 'Required' : null,
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: depositController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [CurrencyInputFormatter()],
+                  decoration: InputDecoration(
+                    labelText: 'Deposit',
+                    prefixText: symbol,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  final name = nameController.text.trim();
+                  final deposit = double.tryParse(depositController.text.replaceAll(',', '')) ?? 0.0;
+                  
+                  if (isEditing) {
+                    ref.read(splitBillProvider.notifier).updateMember(editIndex, name: name, deposit: deposit);
+                  } else {
+                    ref.read(splitBillProvider.notifier).addMember(name, deposit: deposit);
+                  }
+                  Navigator.pop(context);
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryColor,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
+  }
 }
 
 class _ExpenseEntrySheet extends StatefulWidget {
@@ -887,211 +978,140 @@ class _ExpenseEntrySheetState extends State<_ExpenseEntrySheet> {
   }
 }
 
-class _MemberListItem extends ConsumerStatefulWidget {
+class _MemberListItem extends StatelessWidget {
   final GroupMember member;
   final int index;
-  final bool isDark;
+  final ThemeData theme;
   final String symbol;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   const _MemberListItem({
     super.key,
     required this.member,
     required this.index,
-    required this.isDark,
+    required this.theme,
     required this.symbol,
+    required this.onEdit,
+    required this.onDelete,
   });
-
-  @override
-  ConsumerState<_MemberListItem> createState() => _MemberListItemState();
-}
-
-class _MemberListItemState extends ConsumerState<_MemberListItem> {
-  late TextEditingController _nameController;
-  late TextEditingController _depositController;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController(text: widget.member.name);
-    _depositController = TextEditingController(
-      text: widget.member.deposit == 0
-          ? ''
-          : widget.member.deposit.toStringAsFixed(0),
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant _MemberListItem oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.member.name != _nameController.text && widget.index != 0) {
-      _nameController.text = widget.member.name;
-    }
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _depositController.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onLongPress: widget.index == 0
-          ? null
-          : () {
-              showDialog(
+      onLongPress: () {
+        showModalBottomSheet(
                 context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Remove Member?'),
-                  content: Text(
-                    'Are you sure you want to remove ${widget.member.name.isNotEmpty ? widget.member.name : "this member"}?',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Cancel'),
+                backgroundColor: Colors.transparent,
+                builder: (context) {
+                  return Container(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).cardColor,
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
                     ),
-                    TextButton(
-                      onPressed: () {
-                        ref
-                            .read(splitBillProvider.notifier)
-                            .removeMember(widget.index);
-                        Navigator.pop(context);
-                      },
-                      child: const Text(
-                        'Remove',
-                        style: TextStyle(
-                          color: Colors.red,
-                          fontWeight: FontWeight.bold,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ListTile(
+                          leading: const Icon(Icons.edit, color: Colors.blue),
+                          title: const Text('Edit'),
+                          onTap: () {
+                            Navigator.pop(context);
+                            onEdit();
+                          },
                         ),
-                      ),
+                        ListTile(
+                          leading: const Icon(Icons.delete, color: Colors.red),
+                          title: const Text('Delete', style: TextStyle(color: Colors.red)),
+                          onTap: () {
+                            Navigator.pop(context);
+                            showDialog(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: const Text('Remove Member?'),
+                                content: Text(
+                                  'Are you sure you want to remove ${member.name.isNotEmpty ? member.name : "this member"}?',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(context),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () {
+                                      onDelete();
+                                      Navigator.pop(context);
+                                    },
+                                    child: const Text(
+                                      'Remove',
+                                      style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  );
+                },
               );
             },
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: widget.isDark ? const Color(0xFF1E293B) : Colors.white,
+          color: theme.cardTheme.color,
           borderRadius: BorderRadius.circular(24),
-          boxShadow: widget.isDark
-              ? null
-              : [
+          boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.02),
+                    color: theme.colorScheme.shadow.withValues(alpha: 0.05),
                     blurRadius: 10,
                   ),
                 ],
         ),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4.0),
-              child: CircleAvatar(
-                backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
-                child: Text(
-                  widget.member.name.isNotEmpty ? widget.member.name[0] : '?',
-                  style: const TextStyle(
-                    color: AppTheme.primaryColor,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              flex: 5,
-              child: TextField(
-                decoration: InputDecoration(
-                  labelText: 'Member Name',
-                  labelStyle: TextStyle(
-                    color: Colors.grey.withValues(alpha: 0.7),
-                    fontSize: 13,
-                  ),
-                  floatingLabelBehavior: FloatingLabelBehavior.always,
-                  border: UnderlineInputBorder(
-                    borderSide: BorderSide(
-                      color: Colors.grey.withValues(alpha: 0.2),
-                    ),
-                  ),
-                  enabledBorder: UnderlineInputBorder(
-                    borderSide: BorderSide(
-                      color: Colors.grey.withValues(alpha: 0.2),
-                    ),
-                  ),
-                  focusedBorder: const UnderlineInputBorder(
-                    borderSide: BorderSide(color: AppTheme.primaryColor),
-                  ),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                ),
-                controller: _nameController,
-                onChanged: (val) => ref
-                    .read(splitBillProvider.notifier)
-                    .updateMember(widget.index, name: val),
+            CircleAvatar(
+              backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
+              child: Text(
+                member.name.isNotEmpty ? member.name[0] : '?',
                 style: const TextStyle(
+                  color: AppTheme.primaryColor,
                   fontWeight: FontWeight.bold,
-                  fontSize: 16,
                 ),
               ),
             ),
             const SizedBox(width: 16),
             Expanded(
-              flex: 4,
-              child: TextField(
-                keyboardType: TextInputType.number,
-                inputFormatters: [CurrencyInputFormatter()],
-                textAlign: TextAlign.end,
-                decoration: InputDecoration(
-                  labelText: 'Deposit',
-                  labelStyle: TextStyle(
-                    color: Colors.grey.withValues(alpha: 0.7),
-                    fontSize: 13,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    member.name.isEmpty ? 'Unknown' : member.name,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                   ),
-                  floatingLabelBehavior: FloatingLabelBehavior.always,
-                  prefixText: widget.symbol,
-                  prefixStyle: const TextStyle(
-                    color: Colors.grey,
+                ],
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  'Deposit',
+                  style: TextStyle(color: Colors.grey.withValues(alpha: 0.7), fontSize: 12),
+                ),
+                Text(
+                  '$symbol${NumberFormat('#,##0').format(member.deposit)}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    color: Colors.green,
                     fontSize: 16,
                   ),
-                  hintText: '0',
-                  hintStyle: TextStyle(
-                    color: Colors.grey.withValues(alpha: 0.3),
-                  ),
-                  border: UnderlineInputBorder(
-                    borderSide: BorderSide(
-                      color: Colors.grey.withValues(alpha: 0.2),
-                    ),
-                  ),
-                  enabledBorder: UnderlineInputBorder(
-                    borderSide: BorderSide(
-                      color: Colors.grey.withValues(alpha: 0.2),
-                    ),
-                  ),
-                  focusedBorder: const UnderlineInputBorder(
-                    borderSide: BorderSide(color: Colors.green),
-                  ),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
                 ),
-                controller: _depositController,
-                onChanged: (val) => ref
-                    .read(splitBillProvider.notifier)
-                    .updateMember(
-                      widget.index,
-                      deposit: double.tryParse(val.replaceAll(',', '')) ?? 0,
-                    ),
-                style: const TextStyle(
-                  fontWeight: FontWeight.w900,
-                  color: Colors.green,
-                  fontSize: 18,
-                ),
-              ),
+              ],
             ),
           ],
         ),

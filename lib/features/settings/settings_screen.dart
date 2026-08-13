@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/profile_manager.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import '../../providers/general_settings_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../providers/font_provider.dart';
@@ -35,24 +34,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final selectedCurrency = ref.watch(currencyProvider);
     final currentFont = ref.watch(fontProvider);
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: isDark
-          ? const Color(0xFF0B1120)
-          : const Color(0xFFF8FAFC),
+      backgroundColor: theme.scaffoldBackgroundColor,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        systemOverlayStyle: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        systemOverlayStyle: theme.brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          color: isDark ? AppTheme.onPrimary : AppTheme.primaryColor,
+          color: theme.colorScheme.onSurface,
           onPressed: () => Navigator.pop(context),
         ),
         centerTitle: true,
-        title: Text('SETTINGS', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: isDark ? Colors.white.withValues(alpha: 0.5) : Colors.black26)),
+        title: Text('SETTINGS', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),
       ),
       body: Stack(
         children: [
@@ -65,7 +61,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _buildModernSectionHeader(
                   context.tr('preferences'),
                   Icons.tune_rounded,
-                  isDark,
+                  theme,
                 ),
                 _buildModernSettingsGroup([
                   _buildModernToggleTile(
@@ -78,7 +74,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onChanged: (val) =>
                         ref.read(themeProvider.notifier).toggleTheme(),
                     color: AppTheme.primaryColor,
-                    isDark: isDark,
                   ),
                   _buildModernActionTile(
                     icon: Icons.payments_rounded,
@@ -87,7 +82,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         '${selectedCurrency.code} (${selectedCurrency.symbol})',
                     onTap: () => _showCurrencyPicker(context),
                     color: AppTheme.primaryColor,
-                    isDark: isDark,
                   ),
                   _buildModernActionTile(
                     icon: Icons.font_download_rounded,
@@ -95,74 +89,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     subtitle: currentFont == 'Inter' ? 'Default' : currentFont,
                     onTap: () => _showFontPicker(context),
                     color: AppTheme.primaryColor,
-                    isDark: isDark,
                   ),
-                ], isDark),
+                ], theme),
 
 
-                const SizedBox(height: 32),
-                _buildModernSectionHeader(
-                  'Notifications',
-                  Icons.campaign_rounded,
-                  isDark,
-                ),
-                _buildModernSettingsGroup([
-                  _buildModernToggleTile(
-                    icon: Icons.edit_calendar_rounded,
-                    title: 'Daily Reminder',
-                    subtitle: ref.watch(generalSettingsProvider).dailyReminderEnabled ? 'At ${ref.watch(generalSettingsProvider).reminderTime}' : 'Never forget an expense',
-                    value: ref
-                        .watch(generalSettingsProvider)
-                        .dailyReminderEnabled,
-                    onChanged: (val) => ref
-                        .read(generalSettingsProvider.notifier)
-                        .updateDailyReminder(val),
-                    color: AppTheme.primaryColor,
-                    isDark: isDark,
-                    extraTrailing: ref.watch(generalSettingsProvider).dailyReminderEnabled ? TextButton(
-                      onPressed: () async {
-                        final currentStr = ref.read(generalSettingsProvider).reminderTime;
-                        final parts = currentStr.split(':');
-                        final time = await showTimePicker(
-                          context: context, 
-                          initialTime: TimeOfDay(hour: int.tryParse(parts[0]) ?? 20, minute: int.tryParse(parts[1]) ?? 0),
-                        );
-                        if (time != null) {
-                          final h = time.hour.toString().padLeft(2, '0');
-                          final m = time.minute.toString().padLeft(2, '0');
-                          ref.read(generalSettingsProvider.notifier).updateReminderTime('$h:$m');
-                        }
-                      },
-                      child: Text(
-                        'Edit Time', 
-                        style: TextStyle(
-                          color: const Color(0xFF8B5CF6), 
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12
-                        )
-                      )
-                    ) : null,
-                  ),
-                  _buildModernToggleTile(
-                    icon: Icons.pie_chart_outline_rounded,
-                    title: 'Budget Alerts',
-                    subtitle: 'Notify near budget limit',
-                    value: ref
-                        .watch(generalSettingsProvider)
-                        .budgetAlertsEnabled,
-                    onChanged: (val) => ref
-                        .read(generalSettingsProvider.notifier)
-                        .updateBudgetAlerts(val),
-                    color: AppTheme.primaryColor,
-                    isDark: isDark,
-                  ),
-                ], isDark),
+
 
                 const SizedBox(height: 32),
                 _buildModernSectionHeader(
                   context.tr('data_storage'),
                   Icons.sd_storage_rounded,
-                  isDark,
+                  theme,
                 ),
                 _buildModernSettingsGroup([
 
@@ -177,7 +114,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ),
                     color: AppTheme.primaryColor,
-                    isDark: isDark,
                   ),
                   _buildModernActionTile(
                     icon: Icons.file_download_outlined,
@@ -190,16 +126,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ),
                     color: AppTheme.primaryColor,
-                    isDark: isDark,
                   ),
 
-                ], isDark),
+                ], theme),
 
                 const SizedBox(height: 32),
                 _buildModernSectionHeader(
                   context.tr('support'),
                   Icons.support_agent_rounded,
-                  isDark,
+                  theme,
                 ),
                 _buildModernSettingsGroup([
                   _buildModernActionTile(
@@ -213,7 +148,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ),
                     color: AppTheme.primaryColor,
-                    isDark: isDark,
                   ),
                   _buildModernActionTile(
                     icon: Icons.shield_outlined,
@@ -226,12 +160,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ),
                     color: AppTheme.primaryColor,
-                    isDark: isDark,
                   ),
-                ], isDark),
-
+                ], theme),
+                
                 const SizedBox(height: 40),
-                _buildModernDangerZone(isDark),
+                _buildModernDangerZone(theme),
 
 
                 const SizedBox(height: 40),
@@ -244,7 +177,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _buildModernSectionHeader(String title, IconData icon, bool isDark) {
+  Widget _buildModernSectionHeader(String title, IconData icon, ThemeData theme) {
     return Padding(
       padding: const EdgeInsets.only(left: 8, bottom: 16),
       child: Row(
@@ -252,7 +185,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Icon(
             icon,
             size: 18,
-            color: isDark ? Colors.white54 : Colors.grey[600],
+            color: theme.colorScheme.onSurfaceVariant,
           ),
           const SizedBox(width: 10),
           Text(
@@ -260,7 +193,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w900,
-              color: isDark ? Colors.white54 : Colors.grey[600],
+              color: theme.colorScheme.onSurfaceVariant,
               letterSpacing: 1.5,
             ),
           ),
@@ -269,27 +202,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _buildModernSettingsGroup(List<Widget> children, bool isDark) {
+  Widget _buildModernSettingsGroup(List<Widget> children, ThemeData theme) {
     return Container(
       decoration: BoxDecoration(
-        color: isDark
-            ? const Color(0xFF1E293B).withValues(alpha: 0.7)
-            : Colors.white,
+        color: theme.cardTheme.color,
         borderRadius: BorderRadius.circular(28),
         border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.05)
-              : Colors.grey.withValues(alpha: 0.1),
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
         ),
-        boxShadow: isDark
-            ? []
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 20,
-                  offset: const Offset(0, 10),
-                ),
-              ],
+        boxShadow: [
+          BoxShadow(
+            color: theme.colorScheme.shadow.withValues(alpha: 0.05),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
+          ),
+        ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(28),
@@ -302,9 +229,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 Divider(
                   height: 1,
                   thickness: 1,
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.05)
-                      : Colors.grey.withValues(alpha: 0.1),
+                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
                   indent: 76,
                 ),
               ],
@@ -322,9 +247,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required bool value,
     required Function(bool) onChanged,
     required Color color,
-    required bool isDark,
     Widget? extraTrailing,
   }) {
+    final theme = Theme.of(context);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -359,7 +284,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 16,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        color: theme.colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -368,7 +293,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: isDark ? Colors.white54 : Colors.grey[600],
+                        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
                       ),
                     ),
                   ],
@@ -380,8 +305,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onChanged: onChanged,
                 activeThumbColor: Colors.white,
                 activeTrackColor: color,
-                inactiveThumbColor: isDark ? Colors.grey[400] : Colors.white,
-                inactiveTrackColor: isDark ? Colors.white10 : Colors.grey[300],
+                inactiveThumbColor: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                inactiveTrackColor: theme.colorScheme.surfaceContainer,
               ),
             ],
           ),
@@ -396,8 +321,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required String subtitle,
     required VoidCallback onTap,
     required Color color,
-    required bool isDark,
   }) {
+    final theme = Theme.of(context);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -432,7 +357,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 16,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        color: theme.colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -441,7 +366,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: isDark ? Colors.white54 : Colors.grey[600],
+                        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
                       ),
                     ),
                   ],
@@ -450,15 +375,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.05)
-                      : Colors.black.withValues(alpha: 0.03),
+                  color: theme.colorScheme.surfaceContainer,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
                   Icons.arrow_forward_ios_rounded,
                   size: 14,
-                  color: isDark ? Colors.white54 : Colors.grey[600],
+                  color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
                 ),
               ),
             ],
@@ -468,19 +391,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _buildModernDangerZone(bool isDark) {
+  Widget _buildModernDangerZone(ThemeData theme) {
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: isDark
-              ? [const Color(0xFF7F1D1D), const Color(0xFF450A0A)]
-              : [const Color(0xFFFEF2F2), const Color(0xFFFEE2E2)],
+          colors: [theme.colorScheme.error.withValues(alpha: 0.2), theme.colorScheme.error.withValues(alpha: 0.05)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(28),
         border: Border.all(
-          color: Colors.red.withValues(alpha: isDark ? 0.2 : 0.5),
+          color: theme.colorScheme.error.withValues(alpha: 0.5),
         ),
       ),
       child: Material(
@@ -495,12 +416,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.red.withValues(alpha: 0.1),
+                    color: theme.colorScheme.error.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.warning_rounded,
-                    color: Colors.redAccent,
+                    color: theme.colorScheme.error,
                     size: 28,
                   ),
                 ),
@@ -512,7 +433,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       Text(
                         'Delete All Data',
                         style: TextStyle(
-                          color: isDark ? Colors.red[300] : Colors.red[700],
+                          color: theme.colorScheme.error,
                           fontWeight: FontWeight.w900,
                           fontSize: 16,
                         ),
@@ -521,9 +442,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       Text(
                         'Wipe all local and cloud data',
                         style: TextStyle(
-                          color: isDark
-                              ? Colors.red[200]!.withValues(alpha: 0.7)
-                              : Colors.red[900]!.withValues(alpha: 0.7),
+                          color: theme.colorScheme.error.withValues(alpha: 0.7),
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -531,9 +450,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.delete_forever_rounded,
-                  color: Colors.redAccent,
+                  color: theme.colorScheme.error,
                 ),
               ],
             ),
@@ -584,7 +503,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   void _showCurrencyPicker(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -592,7 +510,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (context) => Container(
         height: MediaQuery.of(context).size.height * 0.7,
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          color: theme.cardTheme.color,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
         ),
         child: Column(
@@ -602,7 +520,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: isDark ? Colors.white12 : Colors.grey[300],
+                color: theme.colorScheme.surfaceContainer,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -613,7 +531,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : Colors.black,
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
             ),
@@ -622,9 +540,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 itemCount: worldCurrencies.length,
                 separatorBuilder: (context, index) => Divider(
                   height: 1,
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.05)
-                      : Colors.grey[100],
+                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
                 ),
                 itemBuilder: (context, index) {
                   final c = worldCurrencies[index];
@@ -638,9 +554,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF0F172A)
-                            : Colors.grey[100],
+                        color: theme.colorScheme.surfaceContainer,
                         shape: BoxShape.circle,
                       ),
                       child: Center(
@@ -648,7 +562,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           c.symbol,
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            color: isDark ? Colors.white : Colors.black,
+                            color: theme.colorScheme.onSurface,
                           ),
                         ),
                       ),
@@ -659,13 +573,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         fontWeight: isSelected
                             ? FontWeight.bold
                             : FontWeight.normal,
-                        color: isDark ? Colors.white : Colors.black,
+                        color: theme.colorScheme.onSurface,
                       ),
                     ),
                     trailing: isSelected
-                        ? const Icon(
+                        ? Icon(
                             Icons.check_circle,
-                            color: AppTheme.primaryColor,
+                            color: theme.colorScheme.primary,
                           )
                         : null,
                   );
@@ -679,7 +593,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
   void _showFontPicker(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     
     final appFonts = [
       'Inter',
@@ -697,7 +610,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (context) => Container(
         height: MediaQuery.of(context).size.height * 0.7,
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          color: theme.cardTheme.color,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
         ),
         child: Column(
@@ -707,7 +620,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: isDark ? Colors.white12 : Colors.grey[300],
+                color: theme.colorScheme.surfaceContainer,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -718,7 +631,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : Colors.black,
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
             ),
@@ -727,9 +640,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 itemCount: appFonts.length,
                 separatorBuilder: (context, index) => Divider(
                   height: 1,
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.05)
-                      : Colors.grey[100],
+                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
                 ),
                 itemBuilder: (context, index) {
                   final f = appFonts[index];
@@ -745,7 +656,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         fontFamily: f == 'Inter' ? null : f,
                         fontSize: 16,
                         fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                        color: isDark ? Colors.white : Colors.black,
+                        color: theme.colorScheme.onSurface,
                       ),
                     ),
                     subtitle: Text(
@@ -753,7 +664,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       style: TextStyle(
                         fontFamily: f == 'Inter' ? null : f,
                         fontSize: 12,
-                        color: isDark ? Colors.white54 : Colors.black54,
+                        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
                       ),
                     ),
                     trailing: isSelected

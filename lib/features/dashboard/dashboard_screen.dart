@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:hive/hive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -10,13 +9,14 @@ import '../../providers/categories_provider.dart';
 import '../../models/transaction.dart';
 import '../transactions/add_transaction_screen.dart';
 import '../wallet/wallet_screen.dart';
+import '../wallet/balance_transfer_screen.dart';
 import '../transactions/history_screen.dart';
 import '../loans/loans_screen.dart';
 import '../subscriptions/subscriptions_screen.dart';
 import '../savings/savings_goals_screen.dart';
-import '../notebook/notebook_screen.dart';
-import '../tools/calculator_screen.dart';
+
 import '../settings/budget_management_screen.dart';
+import '../settings/settings_screen.dart';
 import '../tools/split_bill_screen.dart';
 import '../../providers/user_provider.dart';
 import '../../providers/accounts_provider.dart';
@@ -63,23 +63,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   Future<void> _initPermissionsAndData() async {
     await _requestNotificationPermission();
-    await _checkLocationPermission();
   }
 
   void _loadToolsOrder() async {
     final prefs = await SharedPreferences.getInstance();
     final savedOrder = prefs.getStringList('tools_order');
-    
     final allTools = [
-
       ToolItem(id: 'loans', icon: Icons.handshake_rounded, labelKey: 'loans', defaultLabel: 'Loans', color: AppTheme.primaryColor, screen: const LoansScreen()),
       ToolItem(id: 'savings', icon: Icons.savings_rounded, labelKey: 'savings', defaultLabel: 'Savings', color: AppTheme.primaryColor, screen: const SavingsGoalsScreen()),
       ToolItem(id: 'subscriptions', icon: Icons.subscriptions_rounded, labelKey: 'subscriptions', defaultLabel: 'Subscriptions', color: AppTheme.primaryColor, screen: const SubscriptionsScreen()),
-
-      ToolItem(id: 'notebook', icon: Icons.edit_note_rounded, labelKey: 'notebook', defaultLabel: 'Notebook', color: AppTheme.primaryColor, screen: const NotebookScreen()),
-      ToolItem(id: 'calculator', icon: Icons.calculate_rounded, labelKey: 'calculator', defaultLabel: 'Calculator', color: AppTheme.primaryColor, screen: const CalculatorScreen()),
       ToolItem(id: 'budgets', icon: Icons.pie_chart_rounded, labelKey: 'budgets', defaultLabel: 'Budgets', color: AppTheme.primaryColor, screen: const BudgetManagementScreen()),
       ToolItem(id: 'split_bill', icon: Icons.groups_rounded, labelKey: 'split_bill', defaultLabel: 'Split Bill', color: AppTheme.primaryColor, screen: const SplitBillScreen()),
+      ToolItem(id: 'transfer', icon: Icons.swap_horiz_rounded, labelKey: 'transfer', defaultLabel: 'Transfer', color: AppTheme.primaryColor, screen: const BalanceTransferScreen()),
     ];
 
     if (savedOrder != null && savedOrder.isNotEmpty) {
@@ -104,39 +99,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Future<void> _requestNotificationPermission() async {
     if (await Permission.notification.isDenied) {
       await Permission.notification.request();
-    }
-  }
-  Future<void> _checkLocationPermission() async {
-    bool serviceEnabled;
-    LocationPermission permission;
-
-    try {
-      serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) return;
-
-      permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) return;
-      }
-      
-      if (permission == LocationPermission.deniedForever) return;
-
-      if (permission == LocationPermission.always || permission == LocationPermission.whileInUse) {
-        // No need to request again if already granted
-      }
-      
-      Position position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.low,
-          timeLimit: Duration(seconds: 5),
-        ),
-      );
-      final settingsBox = Hive.box('settings');
-      await settingsBox.put('last_lat', position.latitude);
-      await settingsBox.put('last_lng', position.longitude);
-    } catch (e) {
-      debugPrint('Location permission/service error: $e');
     }
   }
 
@@ -193,7 +155,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget build(BuildContext context) {
     final transactionsAsync = ref.watch(transactionsStreamProvider);
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
     // Watch filtered transactions from provider instead of local logic
     final filtered = ref.watch(filteredTransactionsProvider);
@@ -254,10 +215,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   ),
                   child: CircleAvatar(
                     radius: 20,
-                    backgroundColor: isDark ? AppTheme.darkTheme.cardTheme.color : AppTheme.primaryContainer,
+                    backgroundColor: theme.colorScheme.surfaceContainer,
                     backgroundImage: image,
                     child: image == null
-                        ? Icon(iconData, color: isDark ? Colors.white : AppTheme.onPrimaryContainer, size: 24)
+                        ? Icon(iconData, color: theme.colorScheme.onSurface, size: 24)
                         : null,
                   ),
                 );
@@ -270,15 +231,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           style: TextStyle(
             fontFamily: 'NatureBeauty',
             fontSize: 28,
-            color: isDark ? AppTheme.onPrimary : AppTheme.primaryColor,
+            color: theme.colorScheme.primary,
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.notifications_outlined),
-            color: isDark ? AppTheme.onPrimary : AppTheme.primaryColor,
+            icon: const Icon(Icons.settings_outlined),
+            color: theme.colorScheme.onSurface,
             onPressed: () {
-               // Notifications logic
+               Navigator.push(context, MaterialPageRoute(builder: (context) => const SettingsScreen()));
             },
           ),
           const SizedBox(width: 8),
@@ -313,17 +274,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       Builder(
                         builder: (context) {
                           final activeProfileName = ref.watch(profileManagerProvider).activeProfile?.name ?? 'User';
-                          return _buildBalanceCard(totalBalance, income, expense, activeProfileName, isDark);
+                          return _buildBalanceCard(totalBalance, income, expense, activeProfileName, theme);
                         }
                       ),
                       const SizedBox(height: 16),
                       _buildMainActionButtons(context),
                       const SizedBox(height: 24),
-                      _buildToolsGrid(context, isDark),
+                      _buildToolsGrid(context, theme),
                       const SizedBox(height: 24),
-                      _buildMyWallets(context, isDark),
+                      _buildMyWallets(context, theme),
                       const SizedBox(height: 24),
-                      _buildRecentTransactions(context, filtered, isDark),
+                      _buildRecentTransactions(context, filtered, theme),
                       const SizedBox(height: 120),
                     ],
                   ),
@@ -338,19 +299,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildBalanceCard(double balance, double income, double expense, String profileName, bool isDark) {
+  Widget _buildBalanceCard(double balance, double income, double expense, String profileName, ThemeData theme) {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.symmetric(horizontal: 20),
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: AppTheme.primaryContainer, 
+        color: theme.colorScheme.primaryContainer, 
         borderRadius: BorderRadius.circular(16),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x330A3D62), // primaryContainer shadow
+            color: theme.colorScheme.shadow.withValues(alpha: 0.1),
             blurRadius: 16, 
-            offset: Offset(0, 8)
+            offset: const Offset(0, 8)
           )
         ],
       ),
@@ -360,7 +321,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           Text(
             'TOTAL BALANCE',
             style: TextStyle(
-              color: AppTheme.onPrimaryContainer,
+              color: theme.colorScheme.onPrimaryContainer,
               fontSize: 12,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.6,
@@ -373,8 +334,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             alignment: Alignment.centerLeft,
             child: Text(
               '${ref.watch(currencyProvider).symbol}${NumberFormat('#,##0.00').format(balance)}',
-              style: const TextStyle(
-                color: Colors.white, 
+              style: TextStyle(
+                color: theme.colorScheme.onPrimaryContainer, 
                 fontSize: 40, 
                 fontWeight: FontWeight.w700, 
                 letterSpacing: -0.8,
@@ -522,7 +483,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildToolsGrid(BuildContext context, bool isDark) {
+  Widget _buildToolsGrid(BuildContext context, ThemeData theme) {
     if (_tools.isEmpty) return const SizedBox.shrink();
     
     return Column(
@@ -530,7 +491,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Text('More Features', style: TextStyle(fontFamily: 'Inter', fontSize: 18, fontWeight: FontWeight.bold, color: isDark ? Colors.white : const Color(0xFF0F172A))),
+          child: Text('More Features', style: TextStyle(fontFamily: 'Inter', fontSize: 18, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface)),
         ),
         const SizedBox(height: 16),
         GridView.builder(
@@ -557,10 +518,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     width: 56,
                     height: 56,
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF334155) : AppTheme.surfaceContainer,
+                      color: theme.colorScheme.surfaceContainer,
                       borderRadius: BorderRadius.circular(16),
                     ),
-                    child: Icon(tool.icon, color: isDark ? Colors.white : AppTheme.primaryColor, size: 24),
+                    child: Icon(tool.icon, color: theme.colorScheme.primary, size: 24),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -568,7 +529,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     textAlign: TextAlign.center,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, fontFamily: 'Inter', color: isDark ? Colors.white : AppTheme.onSurfaceVariant),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, fontFamily: 'Inter', color: theme.colorScheme.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -579,7 +540,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildMyWallets(BuildContext context, bool isDark) {
+  Widget _buildMyWallets(BuildContext context, ThemeData theme) {
     final accountsAsync = ref.watch(accountsStreamProvider);
 
     return Column(
@@ -590,10 +551,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('My Wallets', style: TextStyle(fontFamily: 'Inter', fontSize: 18, fontWeight: FontWeight.bold, color: isDark ? Colors.white : const Color(0xFF0F172A))),
+              Text('My Wallets', style: TextStyle(fontFamily: 'Inter', fontSize: 18, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface)),
               GestureDetector(
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const WalletScreen())),
-                child: Text('See All', style: TextStyle(color: AppTheme.secondaryColor, fontWeight: FontWeight.bold, fontSize: 14)),
+                child: Text('See All', style: TextStyle(color: theme.colorScheme.secondary, fontWeight: FontWeight.bold, fontSize: 14)),
               ),
             ],
           ),
@@ -616,11 +577,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     margin: const EdgeInsets.only(right: 16),
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: isDark ? AppTheme.darkTheme.cardTheme.color : Colors.white,
+                      color: theme.cardTheme.color,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.outlineVariant.withValues(alpha: 0.2)),
+                      border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
                       boxShadow: [
-                        BoxShadow(color: const Color(0x0D0A3D62), blurRadius: 12, offset: const Offset(0, 4))
+                        BoxShadow(color: theme.colorScheme.shadow.withValues(alpha: 0.05), blurRadius: 12, offset: const Offset(0, 4))
                       ],
                     ),
                     child: Column(
@@ -631,19 +592,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             Container(
                               width: 32,
                               height: 32,
-                              decoration: BoxDecoration(color: (isDark ? Colors.white : AppTheme.primaryColor).withValues(alpha: 0.1), shape: BoxShape.circle),
-                              child: Icon(Icons.account_balance_wallet, color: isDark ? Colors.white : AppTheme.primaryColor, size: 16),
+                              decoration: BoxDecoration(color: theme.colorScheme.primary.withValues(alpha: 0.1), shape: BoxShape.circle),
+                              child: Icon(Icons.account_balance_wallet, color: theme.colorScheme.primary, size: 16),
                             ),
                             const SizedBox(width: 8),
-                            Expanded(child: Text(account.name, style: const TextStyle(fontWeight: FontWeight.bold, overflow: TextOverflow.ellipsis))),
+                            Expanded(child: Text(account.name, style: TextStyle(fontWeight: FontWeight.bold, overflow: TextOverflow.ellipsis, color: theme.colorScheme.onSurface))),
                           ],
                         ),
                         const Spacer(),
-                        const Text('Balance', style: TextStyle(fontSize: 12, color: AppTheme.onSurfaceVariant)),
+                        Text('Balance', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
                         const SizedBox(height: 4),
                         Text(
                           '${ref.watch(currencyProvider).symbol}${NumberFormat('#,##0.00').format(account.balance)}',
-                          style: TextStyle(fontSize: 18, color: isDark ? Colors.white : AppTheme.primaryColor, fontWeight: FontWeight.bold, fontFamily: 'Inter'),
+                          style: TextStyle(fontSize: 18, color: theme.colorScheme.onSurface, fontWeight: FontWeight.bold, fontFamily: 'Inter'),
                         ),
                       ],
                     ),
@@ -659,7 +620,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildRecentTransactions(BuildContext context, List<Transaction> transactions, bool isDark) {
+  Widget _buildRecentTransactions(BuildContext context, List<Transaction> transactions, ThemeData theme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -668,10 +629,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Recent Transactions', style: TextStyle(fontFamily: 'Inter', fontSize: 18, fontWeight: FontWeight.bold, color: isDark ? Colors.white : const Color(0xFF0F172A))),
+              Text('Recent Transactions', style: TextStyle(fontFamily: 'Inter', fontSize: 18, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface)),
               GestureDetector(
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const HistoryScreen())),
-                child: Text('History', style: TextStyle(color: AppTheme.secondaryColor, fontWeight: FontWeight.bold, fontSize: 14)),
+                child: Text('History', style: TextStyle(color: theme.colorScheme.secondary, fontWeight: FontWeight.bold, fontSize: 14)),
               ),
             ],
           ),
@@ -693,11 +654,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               final t = transactions[index];
               final isIncome = t.type == TransactionType.income;
               final sign = isIncome ? '+' : '-';
-              final amountColor = isIncome ? AppTheme.secondaryColor : (isDark ? Colors.white : AppTheme.primaryColor);
+              final amountColor = isIncome ? theme.colorScheme.secondary : theme.colorScheme.primary;
 
               IconData iconData = Icons.receipt_long;
-              Color iconColor = AppTheme.primaryColor;
-              Color bgColor = AppTheme.primaryColor.withValues(alpha: 0.1);
+              Color iconColor = theme.colorScheme.primary;
+              Color bgColor = theme.colorScheme.primary.withValues(alpha: 0.1);
 
               final categories = ref.watch(categoriesProvider);
               final categoryModel = categories.where((c) => c.id == t.category || c.name.toLowerCase() == t.category.toLowerCase()).firstOrNull;
@@ -727,12 +688,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   bgColor = Colors.purple[100]!;
                 } else if (isIncome) {
                   iconData = Icons.payments;
-                  iconColor = AppTheme.secondaryColor;
-                  bgColor = AppTheme.secondaryContainer;
+                  iconColor = theme.colorScheme.secondary;
+                  bgColor = theme.colorScheme.secondaryContainer;
                 }
               }
 
-              if (isDark) {
+              if (theme.brightness == Brightness.dark) {
                 bgColor = iconColor.withValues(alpha: 0.2);
               }
 
@@ -740,10 +701,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               return Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: isDark ? AppTheme.darkTheme.cardTheme.color : Colors.white,
+                  color: theme.cardTheme.color,
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: [
-                    BoxShadow(color: const Color(0x0D0A3D62), blurRadius: 12, offset: const Offset(0, 4))
+                    BoxShadow(color: theme.colorScheme.shadow.withValues(alpha: 0.05), blurRadius: 12, offset: const Offset(0, 4))
                   ],
                 ),
                 child: Row(
@@ -759,10 +720,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(t.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                          Text(t.title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: theme.colorScheme.onSurface)),
                           Text(
                             DateFormat('MMM dd, yyyy').format(t.date),
-                            style: const TextStyle(fontSize: 12, color: AppTheme.onSurfaceVariant),
+                            style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                           ),
                         ],
                       ),

@@ -13,7 +13,6 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:gal/gal.dart';
 
-import '../../core/theme/app_theme.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../providers/transactions_provider.dart';
 import '../../providers/savings_provider.dart';
@@ -62,11 +61,11 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
     final splitBillState = ref.watch(splitBillProvider);
     
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      bottomNavigationBar: _buildFloatingExportButton(isDark, context),
+      bottomNavigationBar: _buildFloatingExportButton(theme, context),
       body: Stack(
         children: [
           CustomScrollView(
@@ -79,13 +78,13 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
                 backgroundColor: theme.scaffoldBackgroundColor,
                 centerTitle: true,
                 leading: IconButton(
-                  icon: Icon(Icons.arrow_back_ios_new_rounded, color: isDark ? Colors.white : const Color(0xFF0F172A), size: 20),
+                  icon: Icon(Icons.arrow_back_ios_new_rounded, color: theme.colorScheme.onSurface, size: 20),
                   onPressed: () => Navigator.pop(context),
                 ),
                 title: Text(
                   context.tr('export_data'),
                   style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF0F172A), 
+                    color: theme.colorScheme.onSurface, 
                     fontWeight: FontWeight.bold, 
                     fontSize: 20
                   ),
@@ -102,13 +101,13 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
                         style: TextStyle(
                           fontSize: 18, 
                           fontWeight: FontWeight.w900, 
-                          color: isDark ? Colors.white : const Color(0xFF0F172A)
+                          color: theme.colorScheme.onSurface
                         ),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         context.tr('export_desc'),
-                        style: TextStyle(color: isDark ? Colors.white38 : Colors.grey, fontSize: 13, height: 1.5),
+                        style: TextStyle(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5), fontSize: 13, height: 1.5),
                       ),
                       const SizedBox(height: 32),
                       
@@ -117,8 +116,8 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
                         context.tr('pdf_report'),
                         context.tr('pdf_desc'),
                         Icons.picture_as_pdf_rounded,
-                        Colors.redAccent,
-                        isDark,
+                        theme.colorScheme.error,
+                        theme,
                       ),
                       const SizedBox(height: 16),
                       _buildExportOption(
@@ -127,7 +126,7 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
                         'Save summary as image',
                         Icons.image_rounded,
                         Colors.orangeAccent,
-                        isDark,
+                        theme,
                       ),
                       const SizedBox(height: 16),
                       _buildExportOption(
@@ -135,8 +134,8 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
                         context.tr('csv_spreadsheet'),
                         context.tr('csv_desc'),
                         Icons.table_view_rounded,
-                        Colors.blueAccent,
-                        isDark,
+                        theme.colorScheme.primary,
+                        theme,
                       ),
                       const SizedBox(height: 16),
                       _buildExportOption(
@@ -144,14 +143,14 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
                         context.tr('json_database'),
                         context.tr('json_desc'),
                         Icons.terminal_rounded,
-                        Colors.teal,
-                        isDark,
+                        theme.colorScheme.secondary,
+                        theme,
                       ),
                       const SizedBox(height: 32),
                       
                       RepaintBoundary(
                         key: _summaryKey,
-                        child: _buildSummarySection(transactions.length, isDark, theme, context),
+                        child: _buildSummarySection(transactions.length, theme, context),
                       ),
                       const SizedBox(height: 120), // Space for button
                     ],
@@ -166,23 +165,23 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
             top: 0,
             child: Column(
               children: [
-                RepaintBoundary(key: _incomeKey, child: _buildIncomeSectionJPG(transactions, isDark)),
+                RepaintBoundary(key: _incomeKey, child: _buildIncomeSectionJPG(transactions, theme)),
                 const SizedBox(height: 50),
-                RepaintBoundary(key: _savingsKey, child: _buildSavingsSectionJPG(savings, isDark)),
+                RepaintBoundary(key: _savingsKey, child: _buildSavingsSectionJPG(savings, theme)),
                 const SizedBox(height: 50),
-                RepaintBoundary(key: _budgetsKey, child: _buildBudgetsSectionJPG(budgets, isDark)),
+                RepaintBoundary(key: _budgetsKey, child: _buildBudgetsSectionJPG(budgets, theme)),
                 const SizedBox(height: 50),
-                RepaintBoundary(key: _subsKey, child: _buildSubsSectionJPG(subscriptions, isDark)),
+                RepaintBoundary(key: _subsKey, child: _buildSubsSectionJPG(subscriptions, theme)),
                 const SizedBox(height: 50),
-                RepaintBoundary(key: _loansKey, child: _buildLoansSectionJPG(loans, isDark)),
+                RepaintBoundary(key: _loansKey, child: _buildLoansSectionJPG(loans, theme)),
                 const SizedBox(height: 50),
-                RepaintBoundary(key: _notesKey, child: _buildNotesSectionJPG(notes, isDark)),
+                RepaintBoundary(key: _notesKey, child: _buildNotesSectionJPG(notes, theme)),
                 const SizedBox(height: 50),
-                RepaintBoundary(key: _splitKey, child: _buildSplitSectionJPG(splitBillState, isDark)),
+                RepaintBoundary(key: _splitKey, child: _buildSplitSectionJPG(splitBillState, theme)),
               ],
             ),
           ),
-          if (_isExporting) _buildLoadingOverlay(isDark, theme, context),
+          if (_isExporting) _buildLoadingOverlay(theme, context),
         ],
       ),
     );
@@ -453,19 +452,19 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
     }
   }
 
-  Widget _buildJPGSectionContainer(String title, IconData icon, bool isDark, List<Widget> children) {
+  Widget _buildJPGSectionContainer(String title, IconData icon, ThemeData theme, List<Widget> children) {
     return Container(
       width: 500,
       padding: const EdgeInsets.all(40),
-      color: isDark ? const Color(0xFF0F172A) : Colors.white,
+      color: theme.cardTheme.color,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, color: AppTheme.primaryColor, size: 28),
+              Icon(icon, color: theme.colorScheme.primary, size: 28),
               const SizedBox(width: 15),
-              Text(title, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: isDark ? Colors.white : Colors.black)),
+              Text(title, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: theme.colorScheme.onSurface)),
             ],
           ),
           const SizedBox(height: 10),
@@ -479,80 +478,80 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
     );
   }
 
-  Widget _buildIncomeSectionJPG(List<Transaction> transactions, bool isDark) {
-    return _buildJPGSectionContainer("Income & Expenses", Icons.account_balance_wallet_rounded, isDark, [
-      _buildSummarySection(transactions.length, isDark, ThemeData.light(), context),
+  Widget _buildIncomeSectionJPG(List<Transaction> transactions, ThemeData theme) {
+    return _buildJPGSectionContainer("Income & Expenses", Icons.account_balance_wallet_rounded, theme, [
+      _buildSummarySection(transactions.length, theme, context),
       const SizedBox(height: 30),
-      _buildReportSectionTitle("Recent Transactions", Icons.history_rounded, isDark),
-      ...transactions.take(10).map((t) => _buildReportItem(t.title, t.amount.toString(), t.category, isDark, isPositive: t.type == TransactionType.income)),
+      _buildReportSectionTitle("Recent Transactions", Icons.history_rounded, theme),
+      ...transactions.take(10).map((t) => _buildReportItem(t.title, t.amount.toString(), t.category, theme, isPositive: t.type == TransactionType.income)),
     ]);
   }
 
-  Widget _buildSavingsSectionJPG(List<SavingsGoal> savings, bool isDark) {
-    return _buildJPGSectionContainer("Savings Goals", Icons.savings_rounded, isDark, [
+  Widget _buildSavingsSectionJPG(List<SavingsGoal> savings, ThemeData theme) {
+    return _buildJPGSectionContainer("Savings Goals", Icons.savings_rounded, theme, [
       if (savings.isEmpty) const Text("No active goals", style: TextStyle(color: Colors.grey))
-      else ...savings.map((s) => _buildReportItem(s.title, "${s.currentAmount}/${s.targetAmount}", "${((s.currentAmount/s.targetAmount)*100).toStringAsFixed(0)}%", isDark)),
+      else ...savings.map((s) => _buildReportItem(s.title, "${s.currentAmount}/${s.targetAmount}", "${((s.currentAmount/s.targetAmount)*100).toStringAsFixed(0)}%", theme)),
     ]);
   }
 
-  Widget _buildBudgetsSectionJPG(List<BudgetModel> budgets, bool isDark) {
-    return _buildJPGSectionContainer("Monthly Budgets", Icons.pie_chart_rounded, isDark, [
+  Widget _buildBudgetsSectionJPG(List<BudgetModel> budgets, ThemeData theme) {
+    return _buildJPGSectionContainer("Monthly Budgets", Icons.pie_chart_rounded, theme, [
       if (budgets.isEmpty) const Text("No budgets set", style: TextStyle(color: Colors.grey))
-      else ...budgets.map((b) => _buildReportItem(b.categoryId, b.limitAmount.toString(), "Month: ${b.month}/${b.year}", isDark)),
+      else ...budgets.map((b) => _buildReportItem(b.categoryId, b.limitAmount.toString(), "Month: ${b.month}/${b.year}", theme)),
     ]);
   }
 
-  Widget _buildSubsSectionJPG(List<Subscription> subscriptions, bool isDark) {
-    return _buildJPGSectionContainer("Subscriptions", Icons.event_repeat_rounded, isDark, [
+  Widget _buildSubsSectionJPG(List<Subscription> subscriptions, ThemeData theme) {
+    return _buildJPGSectionContainer("Subscriptions", Icons.event_repeat_rounded, theme, [
       if (subscriptions.isEmpty) const Text("No active subscriptions", style: TextStyle(color: Colors.grey))
-      else ...subscriptions.map((s) => _buildReportItem(s.title, "${s.amount}/${s.frequency}", "Next: ${DateFormat('MMM dd').format(s.nextRenewal)}", isDark)),
+      else ...subscriptions.map((s) => _buildReportItem(s.title, "${s.amount}/${s.frequency}", "Next: ${DateFormat('MMM dd').format(s.nextRenewal)}", theme)),
     ]);
   }
 
-  Widget _buildLoansSectionJPG(List<Loan> loans, bool isDark) {
-    return _buildJPGSectionContainer("Loans & Debts", Icons.handshake_rounded, isDark, [
+  Widget _buildLoansSectionJPG(List<Loan> loans, ThemeData theme) {
+    return _buildJPGSectionContainer("Loans & Debts", Icons.handshake_rounded, theme, [
       if (loans.isEmpty) const Text("No loans found", style: TextStyle(color: Colors.grey))
-      else ...loans.map((l) => _buildReportItem(l.personName, l.amount.toString(), l.type.name.toUpperCase(), isDark)),
+      else ...loans.map((l) => _buildReportItem(l.personName, l.amount.toString(), l.type.name.toUpperCase(), theme)),
     ]);
   }
 
-  Widget _buildNotesSectionJPG(List<NoteModel> notes, bool isDark) {
-    return _buildJPGSectionContainer("Notebook", Icons.note_alt_rounded, isDark, [
+  Widget _buildNotesSectionJPG(List<NoteModel> notes, ThemeData theme) {
+    return _buildJPGSectionContainer("Notebook", Icons.note_alt_rounded, theme, [
       if (notes.isEmpty) const Text("No notes found", style: TextStyle(color: Colors.grey))
-      else ...notes.map((n) => _buildReportItem(n.title, "Entry", n.content, isDark)),
+      else ...notes.map((n) => _buildReportItem(n.title, "Entry", n.content, theme)),
     ]);
   }
 
-  Widget _buildSplitSectionJPG(SplitBillState splitBillState, bool isDark) {
-    return _buildJPGSectionContainer("Split Bills", Icons.groups_rounded, isDark, [
+  Widget _buildSplitSectionJPG(SplitBillState splitBillState, ThemeData theme) {
+    return _buildJPGSectionContainer("Split Bills", Icons.groups_rounded, theme, [
       if (splitBillState.expenses.isEmpty) const Text("No split bills found", style: TextStyle(color: Colors.grey))
       else ...[
-        _buildReportItem("Summary", splitBillState.balance.toString(), "${splitBillState.members.length} members", isDark),
+        _buildReportItem("Summary", splitBillState.balance.toString(), "${splitBillState.members.length} members", theme),
         const SizedBox(height: 20),
-        ...splitBillState.expenses.map((e) => _buildReportItem(e.title, e.amount.toString(), DateFormat('MMM dd').format(e.date), isDark)),
+        ...splitBillState.expenses.map((e) => _buildReportItem(e.title, e.amount.toString(), DateFormat('MMM dd').format(e.date), theme)),
       ]
     ]);
   }
 
-  Widget _buildReportSectionTitle(String title, IconData icon, bool isDark) {
+  Widget _buildReportSectionTitle(String title, IconData icon, ThemeData theme) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: AppTheme.primaryColor),
+          Icon(icon, size: 18, color: theme.colorScheme.primary),
           const SizedBox(width: 10),
-          Text(title.toUpperCase(), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 1.5, color: isDark ? Colors.white70 : Colors.black87)),
+          Text(title.toUpperCase(), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 1.5, color: theme.colorScheme.onSurface)),
         ],
       ),
     );
   }
 
-  Widget _buildReportItem(String title, String value, String subtitle, bool isDark, {bool? isPositive}) {
+  Widget _buildReportItem(String title, String value, String subtitle, ThemeData theme, {bool? isPositive}) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: 0.03) : Colors.grey[50],
+        color: theme.colorScheme.surfaceContainer,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -561,7 +560,7 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black)),
+              Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface)),
               Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.grey)),
             ],
           ),
@@ -569,7 +568,7 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
             value,
             style: TextStyle(
               fontWeight: FontWeight.w900,
-              color: isPositive == null ? (isDark ? Colors.white : Colors.black) : (isPositive ? Colors.green : Colors.red),
+              color: isPositive == null ? theme.colorScheme.onSurface : (isPositive ? Colors.green : Colors.red),
             ),
           ),
         ],
@@ -577,37 +576,37 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
     );
   }
 
-  Widget _buildSummarySection(int count, bool isDark, ThemeData theme, BuildContext context) {
+  Widget _buildSummarySection(int count, ThemeData theme, BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: theme.cardTheme.color,
         borderRadius: BorderRadius.circular(28),
-        boxShadow: isDark ? null : [BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 20, offset: const Offset(0, 10))],
+        boxShadow: [BoxShadow(color: theme.colorScheme.shadow.withValues(alpha: 0.05), blurRadius: 20, offset: const Offset(0, 10))],
       ),
       child: Column(
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(context.tr('export_items'), style: TextStyle(color: isDark ? Colors.white38 : Colors.grey, fontWeight: FontWeight.bold, fontSize: 12)),
+              Text(context.tr('export_items'), style: TextStyle(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5), fontWeight: FontWeight.bold, fontSize: 12)),
               Text(
                 '$count ${context.tr('dashboard').toLowerCase() == 'ড্যাশবোর্ড' ? 'লেনদেন' : 'items'}', 
                 style: TextStyle(
                   fontWeight: FontWeight.w900, 
                   fontSize: 12, 
-                  color: isDark ? Colors.white : const Color(0xFF0F172A)
+                  color: theme.colorScheme.onSurface
                 )
               ),
             ],
           ),
           const SizedBox(height: 12),
-          Divider(height: 1, color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.grey[200]),
+          Divider(height: 1, color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(context.tr('security_status'), style: TextStyle(color: isDark ? Colors.white38 : Colors.grey, fontWeight: FontWeight.bold, fontSize: 12)),
+              Text(context.tr('security_status'), style: TextStyle(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5), fontWeight: FontWeight.bold, fontSize: 12)),
               Row(
                 children: [
                   const Icon(Icons.verified_user_rounded, color: Colors.green, size: 14),
@@ -622,7 +621,7 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
     );
   }
 
-  Widget _buildFloatingExportButton(bool isDark, BuildContext context) {
+  Widget _buildFloatingExportButton(ThemeData theme, BuildContext context) {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
@@ -630,15 +629,13 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
         height: 64,
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: isDark 
-              ? [AppTheme.primaryColor, AppTheme.primaryColor.withValues(alpha: 0.8)]
-              : [const Color(0xFF0F172A), const Color(0xFF334155)],
+            colors: [theme.colorScheme.primary, theme.colorScheme.primary.withValues(alpha: 0.8)],
             begin: Alignment.topLeft, end: Alignment.bottomRight
           ),
           borderRadius: BorderRadius.circular(24),
           boxShadow: [
             BoxShadow(
-              color: (isDark ? AppTheme.primaryColor : const Color(0xFF0F172A)).withValues(alpha: 0.3), 
+              color: theme.colorScheme.primary.withValues(alpha: 0.3), 
               blurRadius: 20, 
               offset: const Offset(0, 10)
             )
@@ -666,26 +663,26 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
   );
 }
 
-  Widget _buildLoadingOverlay(bool isDark, ThemeData theme, BuildContext context) {
+  Widget _buildLoadingOverlay(ThemeData theme, BuildContext context) {
     return Container(
       color: Colors.black.withValues(alpha: 0.7),
       child: Center(
         child: Container(
           padding: const EdgeInsets.all(32),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white, 
+            color: theme.cardTheme.color, 
             borderRadius: BorderRadius.circular(28)
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(color: isDark ? AppTheme.primaryColor : const Color(0xFF0F172A)),
+              CircularProgressIndicator(color: theme.colorScheme.primary),
               const SizedBox(height: 24),
               Text(
                 context.tr('preparing_file'), 
                 style: TextStyle(
                   fontWeight: FontWeight.w900,
-                  color: isDark ? Colors.white : Colors.black
+                  color: theme.colorScheme.onSurface
                 )
               ),
             ],
@@ -695,7 +692,7 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
     );
   }
 
-  Widget _buildExportOption(ExportFormat format, String title, String subtitle, IconData icon, Color color, bool isDark, {bool isEnabled = true}) {
+  Widget _buildExportOption(ExportFormat format, String title, String subtitle, IconData icon, Color color, ThemeData theme, {bool isEnabled = true}) {
     final isSelected = _selectedFormat == format;
     return GestureDetector(
       onTap: isEnabled ? () => setState(() => _selectedFormat = format) : null,
@@ -703,15 +700,15 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
         duration: const Duration(milliseconds: 300),
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1E293B) : Colors.white, 
+          color: theme.cardTheme.color, 
           borderRadius: BorderRadius.circular(28), 
           border: Border.all(
-            color: isSelected ? color : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.transparent), 
+            color: isSelected ? color : theme.colorScheme.outlineVariant, 
             width: 2
           ),
-          boxShadow: isDark ? null : [
+          boxShadow: [
             BoxShadow(
-              color: isSelected ? color.withValues(alpha: 0.15) : Colors.black.withValues(alpha: 0.03), 
+              color: isSelected ? color.withValues(alpha: 0.15) : theme.colorScheme.shadow.withValues(alpha: 0.05), 
               blurRadius: 20, 
               offset: const Offset(0, 10)
             )
@@ -736,18 +733,18 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
                       style: TextStyle(
                         fontWeight: FontWeight.w900, 
                         fontSize: 18, 
-                        color: isDark ? Colors.white : const Color(0xFF0F172A)
+                        color: theme.colorScheme.onSurface
                       )
                     ),
                     const SizedBox(height: 2),
-                    Text(subtitle, style: TextStyle(color: isDark ? Colors.white38 : Colors.grey, fontSize: 12)),
+                    Text(subtitle, style: TextStyle(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5), fontSize: 12)),
                   ],
                 ),
               ),
               if (isEnabled)
                 Icon(
                   isSelected ? Icons.check_circle_rounded : Icons.circle_outlined, 
-                  color: isSelected ? color : (isDark ? Colors.white10 : Colors.grey[300]),
+                  color: isSelected ? color : theme.colorScheme.surfaceContainer,
                   size: 24,
                 ),
             ],

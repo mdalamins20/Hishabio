@@ -33,7 +33,7 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
     final savingsGoals = ref.watch(savingsGoalsProvider);
     final currency = ref.watch(currencyProvider);
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+
 
     final now = DateTime.now();
 
@@ -57,15 +57,36 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
     double savingsGoal = savingsGoals.fold(0.0, (sum, s) => sum + s.targetAmount);
     double remaining = totalBudget - totalSpent;
 
+    final daysInMonth = DateUtils.getDaysInMonth(now.year, now.month);
+    
+    // Calculate last month spending
+    double lastMonthSpent = transactions
+        .where((t) => t.date.month == (now.month == 1 ? 12 : now.month - 1) && t.date.year == (now.month == 1 ? now.year - 1 : now.year) && t.type == TransactionType.expense)
+        .fold(0.0, (sum, t) => sum + t.amount);
+        
+    // Calculate this month income
+    double thisMonthIncome = transactions
+        .where((t) => t.date.month == now.month && t.date.year == now.year && t.type == TransactionType.income)
+        .fold(0.0, (sum, t) => sum + t.amount);
+        
+    // Projected savings
+    double dailySpent = now.day > 0 ? totalSpent / now.day : 0;
+    double projectedSpent = dailySpent * daysInMonth;
+    double projectedSavings = thisMonthIncome - projectedSpent;
+    
+    double savedPercent = thisMonthIncome > 0 ? ((thisMonthIncome - totalSpent) / thisMonthIncome) : 0.0;
+    if (savedPercent < 0) savedPercent = 0.0;
+    if (savedPercent > 1) savedPercent = 1.0;
+
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 0,
         centerTitle: true,
-        title: Text('BUDGET MANAGEMENT', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: isDark ? Colors.white.withValues(alpha: 0.5) : Colors.black26)),
+        title: Text('BUDGET MANAGEMENT', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),
         actions: [
-          IconButton(icon: const Icon(Icons.notifications_outlined), color: isDark ? AppTheme.onPrimary : AppTheme.primaryColor, onPressed: () {}),
+          IconButton(icon: const Icon(Icons.notifications_outlined), color: theme.colorScheme.onSurface, onPressed: () {}),
           const SizedBox(width: 8),
         ],
       ),
@@ -75,13 +96,13 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildMonthlyOverview(totalBudget, totalSpent, savingsGoal, remaining, currency.symbol, isDark),
+            _buildMonthlyOverview(totalBudget, totalSpent, savingsGoal, remaining, currency.symbol, theme),
             const SizedBox(height: 16),
-            _buildQuickActions(context, expenseCategories, isDark),
+            _buildQuickActions(context, expenseCategories, totalSpent, lastMonthSpent, theme),
             const SizedBox(height: 24),
-            _buildCategoryBudgets(context, budgets, allCategories, transactions, now, currency.symbol, isDark),
+            _buildCategoryBudgets(context, budgets, allCategories, transactions, now, currency.symbol, theme),
             const SizedBox(height: 24),
-            _buildInsights(isDark),
+            _buildInsights(savedPercent, projectedSavings, currency.symbol, theme),
             const SizedBox(height: 100),
           ],
         ),
@@ -89,15 +110,15 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
     );
   }
 
-  Widget _buildMonthlyOverview(double total, double spent, double savingsGoal, double remaining, String symbol, bool isDark) {
+  Widget _buildMonthlyOverview(double total, double spent, double savingsGoal, double remaining, String symbol, ThemeData theme) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: isDark ? AppTheme.darkTheme.cardTheme.color : Colors.white,
+        color: theme.cardTheme.color,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.outlineVariant.withValues(alpha: 0.3)),
-        boxShadow: const [BoxShadow(color: Color(0x0D0A3D62), blurRadius: 12, offset: Offset(0, 4))],
+        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+        boxShadow: [BoxShadow(color: theme.colorScheme.shadow.withValues(alpha: 0.05), blurRadius: 12, offset: const Offset(0, 4))],
       ),
       child: Stack(
         clipBehavior: Clip.none,
@@ -105,22 +126,22 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
           Positioned(
             right: -24,
             top: -24,
-            child: Icon(Icons.account_balance_wallet, size: 120, color: AppTheme.primaryColor.withValues(alpha: 0.05)),
+            child: Icon(Icons.account_balance_wallet, size: 120, color: theme.colorScheme.primary.withValues(alpha: 0.05)),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('MONTHLY BUDGET OVERVIEW', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, letterSpacing: 0.5, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant)),
+              Text('MONTHLY BUDGET OVERVIEW', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, letterSpacing: 0.5, color: theme.colorScheme.onSurfaceVariant)),
               const SizedBox(height: 8),
-              Text('$symbol${NumberFormat('#,##0').format(remaining)}', style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppTheme.primaryColor, fontFamily: 'Inter', letterSpacing: -1)),
-              Text('Remaining balance for ${DateFormat('MMMM').format(DateTime.now())}', style: TextStyle(fontSize: 12, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant)),
+              Text('$symbol${NumberFormat('#,##0').format(remaining)}', style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface, fontFamily: 'Inter', letterSpacing: -1)),
+              Text('Remaining balance for ${DateFormat('MMMM').format(DateTime.now())}', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
               const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _buildStatColumn('TOTAL BUDGET', '$symbol${NumberFormat('#,##0').format(total)}', AppTheme.primaryColor, isDark),
-                  _buildStatColumn('TOTAL SPENT', '$symbol${NumberFormat('#,##0').format(spent)}', AppTheme.primaryColor, isDark),
-                  _buildStatColumn('SAVINGS GOAL', '$symbol${NumberFormat('#,##0').format(savingsGoal)}', AppTheme.secondaryColor, isDark),
+                  _buildStatColumn('TOTAL BUDGET', '$symbol${NumberFormat('#,##0').format(total)}', theme.colorScheme.primary, theme),
+                  _buildStatColumn('TOTAL SPENT', '$symbol${NumberFormat('#,##0').format(spent)}', theme.colorScheme.primary, theme),
+                  _buildStatColumn('SAVINGS GOAL', '$symbol${NumberFormat('#,##0').format(savingsGoal)}', theme.colorScheme.secondary, theme),
                 ],
               ),
             ],
@@ -130,24 +151,44 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
     );
   }
 
-  Widget _buildStatColumn(String label, String value, Color valueColor, bool isDark) {
+  Widget _buildStatColumn(String label, String value, Color valueColor, ThemeData theme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, letterSpacing: 0.5, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant)),
+        Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, letterSpacing: 0.5, color: theme.colorScheme.onSurfaceVariant)),
         const SizedBox(height: 4),
-        Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: isDark ? valueColor : valueColor)),
+        Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: valueColor)),
       ],
     );
   }
 
-  Widget _buildQuickActions(BuildContext context, List<CategoryModel> categories, bool isDark) {
+  Widget _buildQuickActions(BuildContext context, List<CategoryModel> categories, double thisMonthSpent, double lastMonthSpent, ThemeData theme) {
+    String spendingTrendText = 'No spending data yet';
+    IconData trendIcon = Icons.trending_flat;
+    Color trendColor = theme.colorScheme.secondary;
+    
+    if (lastMonthSpent > 0) {
+      double diff = ((thisMonthSpent - lastMonthSpent) / lastMonthSpent) * 100;
+      if (diff > 0) {
+        spendingTrendText = 'Spending is ${diff.toStringAsFixed(1)}% higher than last month';
+        trendIcon = Icons.trending_up;
+        trendColor = theme.colorScheme.error;
+      } else if (diff < 0) {
+        spendingTrendText = 'Spending is ${diff.abs().toStringAsFixed(1)}% lower than last month';
+        trendIcon = Icons.trending_down;
+        trendColor = theme.colorScheme.secondary;
+      } else {
+        spendingTrendText = 'Spending is equal to last month';
+      }
+    } else if (thisMonthSpent > 0) {
+      spendingTrendText = 'First month tracking expenses!';
+    }
     return Row(
       children: [
         Expanded(
           flex: 4,
           child: GestureDetector(
-            onTap: () => _showBudgetDialog(context, ref, categories, isDark),
+            onTap: () => _showBudgetDialog(context, ref, categories, theme),
             child: Container(
               height: 100,
               decoration: BoxDecoration(
@@ -176,12 +217,12 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
               color: AppTheme.secondaryContainer,
               borderRadius: BorderRadius.circular(16),
             ),
-            child: const Column(
+            child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.trending_up, color: AppTheme.secondaryColor, size: 28),
-                SizedBox(height: 4),
-                Text('Spending is 12% lower than last month', textAlign: TextAlign.center, style: TextStyle(color: AppTheme.onSecondaryContainer, fontWeight: FontWeight.bold, fontSize: 12)),
+                Icon(trendIcon, color: trendColor, size: 28),
+                const SizedBox(height: 4),
+                Text(spendingTrendText, textAlign: TextAlign.center, style: const TextStyle(color: AppTheme.onSecondaryContainer, fontWeight: FontWeight.bold, fontSize: 12)),
               ],
             ),
           ),
@@ -190,15 +231,15 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
     );
   }
 
-  Widget _buildCategoryBudgets(BuildContext context, List<BudgetModel> budgets, List<CategoryModel> allCategories, List<Transaction> transactions, DateTime now, String symbol, bool isDark) {
+  Widget _buildCategoryBudgets(BuildContext context, List<BudgetModel> budgets, List<CategoryModel> allCategories, List<Transaction> transactions, DateTime now, String symbol, ThemeData theme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('Category Budgets', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppTheme.primaryColor)),
-            Text('Manage All', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.primaryColor)),
+            Text('Category Budgets', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface)),
+            Text('Manage All', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: theme.colorScheme.primary)),
           ],
         ),
         const SizedBox(height: 16),
@@ -214,7 +255,7 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
           itemCount: budgets.length + 1,
           itemBuilder: (context, index) {
             if (index == budgets.length) {
-              return _buildAddCategoryBudgetCard(context, allCategories, isDark);
+              return _buildAddCategoryBudgetCard(context, allCategories, theme);
             }
             final budget = budgets[index];
             final category = allCategories.firstWhere((c) => c.id == budget.categoryId, orElse: () => CategoryModel(id: '', name: 'Deleted', iconCodePoint: 0, colorValue: 0));
@@ -223,14 +264,14 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
                 .where((t) => t.category == category.name && t.date.month == budget.month && t.date.year == budget.year && t.type == TransactionType.expense)
                 .fold(0.0, (sum, t) => sum + t.amount);
             
-            return _buildCategoryBudgetCard(budget, category, spent, symbol, isDark);
+            return _buildCategoryBudgetCard(budget, category, spent, symbol, theme);
           },
         ),
       ],
     );
   }
 
-  Widget _buildCategoryBudgetCard(BudgetModel budget, CategoryModel category, double spent, String symbol, bool isDark) {
+  Widget _buildCategoryBudgetCard(BudgetModel budget, CategoryModel category, double spent, String symbol, ThemeData theme) {
     final double percent = budget.limitAmount > 0 ? (spent / budget.limitAmount).clamp(0.0, 1.0) : 0;
     final bool isOver = spent > budget.limitAmount;
     final bool isCritical = percent >= 0.9 && !isOver;
@@ -263,10 +304,10 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: isDark ? AppTheme.darkTheme.cardTheme.color : Colors.white,
+          color: theme.cardTheme.color,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: borderColor),
-          boxShadow: const [BoxShadow(color: Color(0x0A0A3D62), blurRadius: 8, offset: Offset(0, 4))],
+          boxShadow: [BoxShadow(color: theme.colorScheme.shadow.withValues(alpha: 0.05), blurRadius: 8, offset: const Offset(0, 4))],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -287,7 +328,7 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(category.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: isDark ? Colors.white : AppTheme.primaryColor)),
+                        Text(category.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: theme.colorScheme.onSurface)),
                         Text(statusText, style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold, letterSpacing: 0.5, color: statusColor)),
                       ],
                     ),
@@ -300,15 +341,15 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Spent $symbol${NumberFormat('#,##0').format(spent)}', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: isOver ? const Color(0xFFEF4444) : (isDark ? Colors.white : AppTheme.onSurface))),
-                Text('of $symbol${NumberFormat('#,##0').format(budget.limitAmount)}', style: TextStyle(fontSize: 10, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant)),
+                Text('Spent $symbol${NumberFormat('#,##0').format(spent)}', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: isOver ? const Color(0xFFEF4444) : theme.colorScheme.onSurface)),
+                Text('of $symbol${NumberFormat('#,##0').format(budget.limitAmount)}', style: TextStyle(fontSize: 10, color: theme.colorScheme.onSurfaceVariant)),
               ],
             ),
             const SizedBox(height: 8),
             Container(
               height: 6,
               width: double.infinity,
-              decoration: BoxDecoration(color: isDark ? Colors.white10 : barBgColor, borderRadius: BorderRadius.circular(3)),
+              decoration: BoxDecoration(color: theme.brightness == Brightness.dark ? Colors.white10 : barBgColor, borderRadius: BorderRadius.circular(3)),
               child: FractionallySizedBox(
                 alignment: Alignment.centerLeft,
                 widthFactor: percent,
@@ -318,7 +359,7 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
             const SizedBox(height: 8),
             Text(
               isOver ? 'Limit exceeded!' : '$symbol${NumberFormat('#,##0').format(budget.limitAmount - spent)} left',
-              style: TextStyle(fontSize: 10, color: isOver ? const Color(0xFFEF4444) : (isDark ? Colors.white54 : AppTheme.onSurfaceVariant)),
+              style: TextStyle(fontSize: 10, color: isOver ? const Color(0xFFEF4444) : theme.colorScheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -326,26 +367,26 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
     );
   }
 
-  Widget _buildAddCategoryBudgetCard(BuildContext context, List<CategoryModel> allCategories, bool isDark) {
+  Widget _buildAddCategoryBudgetCard(BuildContext context, List<CategoryModel> allCategories, ThemeData theme) {
     return GestureDetector(
-      onTap: () => _showBudgetDialog(context, ref, allCategories.where((c) => !c.isIncome).toList(), isDark),
+      onTap: () => _showBudgetDialog(context, ref, allCategories.where((c) => !c.isIncome).toList(), theme),
       child: Container(
         decoration: BoxDecoration(
           color: Colors.transparent,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppTheme.outlineVariant.withValues(alpha: 0.5), style: BorderStyle.none),
+          border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5), style: BorderStyle.none),
         ),
         child: Container(
           decoration: BoxDecoration(
-            border: Border.all(color: AppTheme.outlineVariant, style: BorderStyle.solid), // Should be dashed but flutter doesn't support dashed borders out of the box easily, using solid.
+            border: Border.all(color: theme.colorScheme.outlineVariant, style: BorderStyle.solid), // Should be dashed but flutter doesn't support dashed borders out of the box easily, using solid.
             borderRadius: BorderRadius.circular(16),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.add_circle, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant, size: 36),
+              Icon(Icons.add_circle, color: theme.colorScheme.onSurfaceVariant, size: 36),
               const SizedBox(height: 8),
-              Text('Add Category', style: TextStyle(color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant, fontWeight: FontWeight.bold)),
+              Text('Add Category', style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.bold)),
             ],
           ),
         ),
@@ -353,7 +394,13 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
     );
   }
 
-  Widget _buildInsights(bool isDark) {
+  Widget _buildInsights(double savedPercent, double projectedSavings, String symbol, ThemeData theme) {
+    int savedPercentInt = (savedPercent * 100).round();
+    String insightText = projectedSavings > 0 
+        ? 'Based on your current spending velocity, you are projected to save $symbol${NumberFormat('#,##0').format(projectedSavings)} by the end of the month.'
+        : (projectedSavings == 0 && savedPercent == 0 
+            ? 'Add your income and expenses to see smart insights.'
+            : 'You are projected to overspend by $symbol${NumberFormat('#,##0').format(projectedSavings.abs())} this month. Try to cut back!');
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -372,19 +419,19 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
                     width: 70,
                     height: 70,
                     child: CircularProgressIndicator(
-                      value: 0.7,
+                      value: savedPercent,
                       strokeWidth: 8,
                       backgroundColor: Colors.white.withValues(alpha: 0.2),
                       valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.secondaryColor),
                     ),
                   ),
                 ),
-                const Center(
+                Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('70%', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-                      Text('SAVED', style: TextStyle(color: Colors.white70, fontSize: 8, letterSpacing: 0.5)),
+                      Text('$savedPercentInt%', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                      const Text('SAVED', style: TextStyle(color: Colors.white70, fontSize: 8, letterSpacing: 0.5)),
                     ],
                   ),
                 ),
@@ -398,7 +445,7 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
               children: [
                 const Text('Smart Insights', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
                 const SizedBox(height: 8),
-                Text('Based on your current spending velocity, you are projected to save ৳18,400 by the end of the month.', style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 12)),
+                Text(insightText, style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 12)),
               ],
             ),
           ),
@@ -407,7 +454,7 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
     );
   }
 
-  void _showBudgetDialog(BuildContext context, WidgetRef ref, List<CategoryModel> categories, bool isDark) {
+  void _showBudgetDialog(BuildContext context, WidgetRef ref, List<CategoryModel> categories, ThemeData theme) {
     if (categories.isEmpty) return;
 
     final amountController = TextEditingController();
@@ -421,29 +468,29 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
       builder: (context) => StatefulBuilder(
         builder: (context, setModalState) => Container(
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            color: theme.scaffoldBackgroundColor,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
           ),
           padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom, left: 24, right: 24, top: 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(width: 40, height: 4, decoration: BoxDecoration(color: isDark ? Colors.white10 : Colors.grey[200], borderRadius: BorderRadius.circular(2))),
+              Container(width: 40, height: 4, decoration: BoxDecoration(color: theme.colorScheme.outlineVariant, borderRadius: BorderRadius.circular(2))),
               const SizedBox(height: 24),
               const Text('SET NEW BUDGET', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 1)),
               const SizedBox(height: 24),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(
-                  color: isDark ? AppTheme.darkTheme.cardTheme.color : Colors.white,
-                  border: Border.all(color: AppTheme.outlineVariant),
+                  color: theme.cardTheme.color,
+                  border: Border.all(color: theme.colorScheme.outlineVariant),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     value: selectedCategoryId,
                     isExpanded: true,
-                    dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+                    dropdownColor: theme.cardTheme.color,
                     items: categories.map<DropdownMenuItem<String>>((c) => DropdownMenuItem(
                       value: c.id,
                       child: Row(
@@ -451,7 +498,7 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
                           // ignore: non_const_argument_for_const_parameter
                           Icon(IconData(c.iconCodePoint, fontFamily: 'MaterialIcons'), color: Color(c.colorValue), size: 20),
                           const SizedBox(width: 12),
-                          Text(c.name, style: TextStyle(fontWeight: FontWeight.w600, color: isDark ? Colors.white : AppTheme.primaryColor)),
+                          Text(c.name, style: TextStyle(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
                         ],
                       ),
                     )).toList(),
@@ -465,17 +512,17 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
                 keyboardType: TextInputType.number,
                 inputFormatters: [CurrencyInputFormatter()],
                 autofocus: true,
-                style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppTheme.primaryColor),
+                style: TextStyle(fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
                 decoration: InputDecoration(
                   labelText: 'Budget Limit',
-                  labelStyle: TextStyle(color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant),
+                  labelStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant),
                   hintText: '0.00',
-                  hintStyle: TextStyle(color: isDark ? Colors.white24 : AppTheme.outlineVariant),
+                  hintStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
                   filled: true,
-                  fillColor: isDark ? AppTheme.darkTheme.cardTheme.color : Colors.white,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: AppTheme.outlineVariant)),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: AppTheme.outlineVariant)),
-                  prefixIcon: const Icon(Icons.account_balance_wallet, color: AppTheme.primaryColor),
+                  fillColor: theme.cardTheme.color,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: theme.colorScheme.outlineVariant)),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: theme.colorScheme.outlineVariant)),
+                  prefixIcon: Icon(Icons.account_balance_wallet, color: theme.colorScheme.primary),
                 ),
               ),
               const SizedBox(height: 24),
@@ -513,7 +560,7 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E293B) : Colors.white,
+        backgroundColor: Theme.of(context).dialogTheme.backgroundColor ?? Theme.of(context).colorScheme.surface,
         title: const Text('Remove Budget?', style: TextStyle(fontWeight: FontWeight.bold)),
         content: const Text('Are you sure you want to stop tracking this budget?'),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),

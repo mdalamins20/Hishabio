@@ -97,27 +97,26 @@ class _TransactionReceiptScreenState extends ConsumerState<TransactionReceiptScr
   Widget build(BuildContext context) {
     final isIncome = widget.transaction.type == TransactionType.income;
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-        systemNavigationBarColor: isDark ? const Color(0xFF0F172A) : Colors.grey[100],
-        systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarIconBrightness: theme.brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: theme.brightness == Brightness.dark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: theme.scaffoldBackgroundColor,
+        systemNavigationBarIconBrightness: theme.brightness == Brightness.dark ? Brightness.light : Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.grey[100],
+        backgroundColor: theme.scaffoldBackgroundColor,
         appBar: AppBar(
           title: const Text('Money Receipt', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
           backgroundColor: Colors.transparent,
           elevation: 0,
           centerTitle: true,
-          iconTheme: IconThemeData(color: isDark ? Colors.white : Colors.black),
+          iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
           systemOverlayStyle: SystemUiOverlayStyle(
-            statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-            statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+            statusBarIconBrightness: theme.brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+            statusBarBrightness: theme.brightness == Brightness.dark ? Brightness.dark : Brightness.light,
           ),
         ),
         body: SingleChildScrollView(
@@ -131,11 +130,11 @@ class _TransactionReceiptScreenState extends ConsumerState<TransactionReceiptScr
                   margin: const EdgeInsets.symmetric(horizontal: 24),
                   padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 32),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                    color: theme.cardTheme.color,
                     borderRadius: BorderRadius.circular(32),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.05),
+                        color: theme.colorScheme.shadow.withValues(alpha: 0.1),
                         blurRadius: 30,
                         offset: const Offset(0, 15),
                       )
@@ -181,19 +180,19 @@ class _TransactionReceiptScreenState extends ConsumerState<TransactionReceiptScr
                         style: TextStyle(
                           fontSize: 38, 
                           fontWeight: FontWeight.w900, 
-                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                          color: theme.colorScheme.onSurface,
                           letterSpacing: -1,
                         ),
                       ),
                       const SizedBox(height: 40),
                       
                       // Detail Rows
-                      _buildDetailRow('Transaction ID', widget.transaction.id.substring(0, 12).toUpperCase(), isDark),
-                      _buildDetailRow('Time', DateFormat('hh:mm a').format(widget.transaction.date), isDark),
-                      _buildDetailRow('Category', widget.transaction.category, isDark),
-                      _buildDetailRow('Account', widget.transaction.account, isDark),
+                      _buildDetailRow('Transaction ID', widget.transaction.id.substring(0, 12).toUpperCase(), theme),
+                      _buildDetailRow('Time', DateFormat('hh:mm a').format(widget.transaction.date), theme),
+                      _buildDetailRow('Category', widget.transaction.category, theme),
+                      _buildDetailRow('Account', widget.transaction.account, theme),
                       if (widget.transaction.note.isNotEmpty)
-                        _buildDetailRow('Reference', widget.transaction.note, isDark),
+                        _buildDetailRow('Reference', widget.transaction.note, theme),
                       
                       const SizedBox(height: 40),
                       
@@ -201,9 +200,9 @@ class _TransactionReceiptScreenState extends ConsumerState<TransactionReceiptScr
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.grey[50],
+                          color: theme.colorScheme.surfaceContainer,
                           borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: isDark ? Colors.white10 : Colors.grey[200]!),
+                          border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
                         ),
                         child: Row(
                           children: [
@@ -264,10 +263,10 @@ class _TransactionReceiptScreenState extends ConsumerState<TransactionReceiptScr
                         child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 18),
                           decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                            color: theme.cardTheme.color,
                             borderRadius: BorderRadius.circular(20),
                             boxShadow: [
-                              BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, 5))
+                              BoxShadow(color: theme.colorScheme.shadow.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, 5))
                             ],
                           ),
                           child: Row(
@@ -339,7 +338,7 @@ class _TransactionReceiptScreenState extends ConsumerState<TransactionReceiptScr
   }
 
 
-  Widget _buildDetailRow(String label, String value, bool isDark) {
+  Widget _buildDetailRow(String label, String value, ThemeData theme) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
@@ -351,7 +350,7 @@ class _TransactionReceiptScreenState extends ConsumerState<TransactionReceiptScr
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: isDark ? Colors.white : Colors.black),
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: theme.colorScheme.onSurface),
             ),
           ),
         ],

@@ -41,7 +41,6 @@ dependencies:
   hive: ^2.2.3
   hive_flutter: ^1.1.0
   fl_chart: ^1.2.0
-  geolocator: ^14.0.2
   intl: ^0.20.2
   google_fonts: ^8.0.2
   flutter_svg: ^2.2.4
@@ -66,7 +65,6 @@ dependencies:
   url_launcher: ^6.3.2
   quick_actions: ^1.1.0
   flutter_local_notifications: ^18.0.1
-  geocoding: ^3.0.0
   google_sign_in: 6.2.1
   connectivity_plus: ^7.1.1
   flutter_secure_storage: ^10.0.0

@@ -201,11 +201,10 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      bottomNavigationBar: _buildFloatingImportButton(isDark, context),
+      bottomNavigationBar: _buildFloatingImportButton(theme, context),
       body: Stack(
         children: [
           CustomScrollView(
@@ -218,13 +217,13 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
                 backgroundColor: theme.scaffoldBackgroundColor,
                 centerTitle: true,
                 leading: IconButton(
-                  icon: Icon(Icons.arrow_back_ios_new_rounded, color: isDark ? Colors.white : const Color(0xFF0F172A), size: 20),
+                  icon: Icon(Icons.arrow_back_ios_new_rounded, color: theme.colorScheme.onSurface, size: 20),
                   onPressed: () => Navigator.pop(context),
                 ),
                 title: Text(
                   context.tr('import_data'),
                   style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF0F172A), 
+                    color: theme.colorScheme.onSurface, 
                     fontWeight: FontWeight.bold, 
                     fontSize: 20
                   ),
@@ -241,17 +240,17 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
                         style: TextStyle(
                           fontSize: 18, 
                           fontWeight: FontWeight.w900, 
-                          color: isDark ? Colors.white : const Color(0xFF0F172A)
+                          color: theme.colorScheme.onSurface
                         ),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         context.tr('import_desc'),
-                        style: TextStyle(color: isDark ? Colors.white38 : Colors.grey, fontSize: 13, height: 1.5),
+                        style: TextStyle(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5), fontSize: 13, height: 1.5),
                       ),
                       const SizedBox(height: 32),
                       
-                      _buildInfoContainer(isDark, context),
+                      _buildInfoContainer(theme, context),
                       
                       const SizedBox(height: 24),
                       Center(
@@ -277,19 +276,19 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
               ),
             ],
           ),
-          if (_isImporting) _buildLoadingOverlay(isDark, theme, context),
+          if (_isImporting) _buildLoadingOverlay(theme, context),
         ],
       ),
     );
   }
 
-  Widget _buildInfoContainer(bool isDark, BuildContext context) {
+  Widget _buildInfoContainer(ThemeData theme, BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: theme.cardTheme.color,
         borderRadius: BorderRadius.circular(28),
-        boxShadow: isDark ? null : [BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 20, offset: const Offset(0, 10))],
+        boxShadow: [BoxShadow(color: theme.colorScheme.shadow.withValues(alpha: 0.05), blurRadius: 20, offset: const Offset(0, 10))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -300,27 +299,27 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
               const SizedBox(width: 8),
               Text(
                 'CSV Format Required',
-                style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black),
+                style: TextStyle(fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
               )
             ],
           ),
           const SizedBox(height: 16),
           Text(
             context.tr('import_instructions'),
-            style: TextStyle(color: isDark ? Colors.white70 : Colors.black87, fontSize: 13, height: 1.5),
+            style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 13, height: 1.5),
           ),
           const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: isDark ? Colors.black26 : Colors.grey[100],
+              color: theme.colorScheme.surfaceContainer,
               borderRadius: BorderRadius.circular(12),
             ),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Text(
                 'Coffee, 15.0, 2026-06-25, Food, EXPENSE, Morning coffee, Cash\nSalary, 5000.0, 2026-06-01, Salary, INCOME, June Salary, Bank',
-                style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: isDark ? Colors.white54 : Colors.grey[600]),
+                style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
               ),
             ),
           ),
@@ -329,7 +328,7 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
     );
   }
 
-  Widget _buildFloatingImportButton(bool isDark, BuildContext context) {
+  Widget _buildFloatingImportButton(ThemeData theme, BuildContext context) {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
@@ -337,15 +336,13 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
           height: 64,
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: isDark 
-                ? [AppTheme.primaryColor, AppTheme.primaryColor.withValues(alpha: 0.8)]
-                : [const Color(0xFF0F172A), const Color(0xFF334155)],
+              colors: [theme.colorScheme.primary, theme.colorScheme.primary.withValues(alpha: 0.8)],
               begin: Alignment.topLeft, end: Alignment.bottomRight
             ),
             borderRadius: BorderRadius.circular(24),
             boxShadow: [
               BoxShadow(
-                color: (isDark ? AppTheme.primaryColor : const Color(0xFF0F172A)).withValues(alpha: 0.3), 
+                color: theme.colorScheme.primary.withValues(alpha: 0.3), 
                 blurRadius: 20, 
                 offset: const Offset(0, 10)
               )
@@ -373,26 +370,26 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
     );
   }
 
-  Widget _buildLoadingOverlay(bool isDark, ThemeData theme, BuildContext context) {
+  Widget _buildLoadingOverlay(ThemeData theme, BuildContext context) {
     return Container(
       color: Colors.black.withValues(alpha: 0.7),
       child: Center(
         child: Container(
           padding: const EdgeInsets.all(32),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white, 
+            color: theme.cardTheme.color, 
             borderRadius: BorderRadius.circular(28)
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(color: isDark ? AppTheme.primaryColor : const Color(0xFF0F172A)),
+              CircularProgressIndicator(color: theme.colorScheme.primary),
               const SizedBox(height: 24),
               Text(
                 'Importing data...', 
                 style: TextStyle(
                   fontWeight: FontWeight.w900,
-                  color: isDark ? Colors.white : Colors.black
+                  color: theme.colorScheme.onSurface
                 )
               ),
             ],

@@ -66,8 +66,8 @@ class SplitBillNotifier extends Notifier<SplitBillState> {
     return SplitBillState(members: members, expenses: expenses);
   }
 
-  void addMember(String name) {
-    final newMembers = [...state.members, GroupMember(name: name, deposit: 0)];
+  void addMember(String name, {double deposit = 0}) {
+    final newMembers = [...state.members, GroupMember(name: name, deposit: deposit)];
     state = SplitBillState(members: newMembers, expenses: state.expenses);
     _save();
   }

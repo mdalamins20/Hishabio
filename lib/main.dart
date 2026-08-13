@@ -37,7 +37,6 @@ import 'package:workmanager/workmanager.dart';
 // Removed Google deps
 import 'package:quick_actions/quick_actions.dart';
 import 'services/notification_service.dart';
-import 'services/location_reminder_service.dart';
 import 'services/sms_sync_service.dart';
 
 import 'services/security_service.dart';
@@ -138,10 +137,6 @@ void callbackDispatcher() {
         onForegroundNotificationResponse: onBackgroundNotificationResponse,
         onBackgroundNotificationResponse: onBackgroundNotificationResponse,
       );
-      
-      if (task == "location-reminder-task") {
-        await LocationReminderService.checkLocationAndNotify();
-      }
       return Future.value(true);
     } catch (e) {
       debugPrint("Background Task Failed: $e");
@@ -231,13 +226,6 @@ void main() async {
   if (!kIsWeb) {
     try {
       await Workmanager().initialize(callbackDispatcher);
-      
-      // Register Smart Location Reminder Task (Every 4 hours)
-      await Workmanager().registerPeriodicTask(
-        "location-reminder", "location-reminder-task",
-        frequency: const Duration(hours: 4),
-        constraints: Constraints(networkType: NetworkType.connected),
-      );
     } catch (e) {
       debugPrint("Workmanager initialization failed: $e");
     }

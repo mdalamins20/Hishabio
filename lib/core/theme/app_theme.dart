@@ -96,43 +96,101 @@ class AppTheme {
     ),
   );
 
+  // Dark Theme Colors
+  static const darkBackground = Color(0xFF0F172A);
+  static const darkSurface = Color(0xFF1E293B);
+  static const darkSurfaceVariant = Color(0xFF334155);
+  static const darkOnBackground = Color(0xFFF8FAFC);
+  static const darkOnSurface = Color(0xFFF1F5F9);
+  static const darkOnSurfaceVariant = Color(0xFF94A3B8);
+  
+  static const darkPrimary = Color(0xFFA2CAF7);
+  static const darkOnPrimary = Color(0xFF0F172A);
+  static const darkPrimaryContainer = Color(0xFF1E3A8A);
+  static const darkOnPrimaryContainer = Color(0xFFDBEAFE);
+
+  static const darkSecondary = Color(0xFF4EDEA3);
+  static const darkOnSecondary = Color(0xFF022C22);
+  static const darkSecondaryContainer = Color(0xFF065F46);
+  static const darkOnSecondaryContainer = Color(0xFFD1FAE5);
+  
+  static const darkOutline = Color(0xFF475569);
+  static const darkOutlineVariant = Color(0xFF334155);
+  static const darkInverseSurface = Color(0xFFF1F5F9);
+  static const darkInverseOnSurface = Color(0xFF0F172A);
+
   static ThemeData darkTheme = ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
-    colorScheme: ColorScheme.fromSeed(
+    colorScheme: const ColorScheme(
       brightness: Brightness.dark,
-      seedColor: primaryColor,
-      primary: const Color(0xFFA2CAF7),
-      secondary: const Color(0xFF4EDEA3),
-      surface: const Color(0xFF0F172A),
+      primary: darkPrimary,
+      onPrimary: darkOnPrimary,
+      primaryContainer: darkPrimaryContainer,
+      onPrimaryContainer: darkOnPrimaryContainer,
+      secondary: darkSecondary,
+      onSecondary: darkOnSecondary,
+      secondaryContainer: darkSecondaryContainer,
+      onSecondaryContainer: darkOnSecondaryContainer,
+      error: Color(0xFFFFB4AB),
+      onError: Color(0xFF690005),
+      errorContainer: Color(0xFF93000A),
+      onErrorContainer: Color(0xFFFFDAD6),
+      surface: darkSurface,
+      onSurface: darkOnSurface,
+      surfaceContainerHighest: darkSurfaceVariant,
+      onSurfaceVariant: darkOnSurfaceVariant,
+      outline: darkOutline,
+      outlineVariant: darkOutlineVariant,
+      inverseSurface: darkInverseSurface,
+      onInverseSurface: darkInverseOnSurface,
     ),
-    scaffoldBackgroundColor: const Color(0xFF0F172A),
+    scaffoldBackgroundColor: darkBackground,
     cardTheme: CardThemeData(
-      color: const Color(0xFF1E293B),
+      color: darkSurface,
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: darkOutlineVariant),
       ),
     ),
-    textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme).copyWith(
-      displayLarge: GoogleFonts.inter(fontSize: 40, fontWeight: FontWeight.w700, letterSpacing: -0.8),
-      headlineLarge: GoogleFonts.inter(fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: -0.32),
-      headlineMedium: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.w600),
-      bodyLarge: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w400),
-      bodyMedium: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w400),
-      labelLarge: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w600),
-      labelMedium: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.6),
+    textTheme: GoogleFonts.interTextTheme().copyWith(
+      displayLarge: GoogleFonts.inter(fontSize: 40, fontWeight: FontWeight.w700, letterSpacing: -0.8, color: darkOnSurface),
+      headlineLarge: GoogleFonts.inter(fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: -0.32, color: darkOnSurface),
+      headlineMedium: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.w600, color: darkOnSurface),
+      bodyLarge: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w400, color: darkOnSurface),
+      bodyMedium: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w400, color: darkOnSurface),
+      labelLarge: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w600, color: darkOnSurface),
+      labelMedium: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.6, color: darkOnSurface),
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: Color(0xFF0F172A),
+      backgroundColor: darkBackground,
       elevation: 0,
       centerTitle: false,
-      iconTheme: IconThemeData(color: Color(0xFFA2CAF7)),
+      iconTheme: IconThemeData(color: darkOnSurface),
       titleTextStyle: TextStyle(
-        color: Color(0xFFA2CAF7),
+        color: darkOnSurface,
         fontSize: 20,
         fontWeight: FontWeight.w600,
         fontFamily: 'Inter',
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: darkSurface,
+      hintStyle: const TextStyle(color: darkOnSurfaceVariant),
+      labelStyle: const TextStyle(color: darkOnSurfaceVariant),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: darkOutlineVariant),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: darkOutlineVariant),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: darkPrimary),
       ),
     ),
   );

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import '../../core/theme/app_theme.dart';
+
 import '../../providers/transactions_provider.dart';
 import '../../providers/categories_provider.dart';
 import '../../models/transaction.dart';
@@ -17,15 +17,19 @@ class HistoryScreen extends ConsumerStatefulWidget {
   ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
 }
 
+enum TransactionFilter { all, income, expense }
+enum TransactionSort { dateDesc, dateAsc, amountDesc, amountAsc }
+
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   String _searchQuery = "";
+  TransactionFilter _currentFilter = TransactionFilter.all;
+  TransactionSort _currentSort = TransactionSort.dateDesc;
 
   @override
   Widget build(BuildContext context) {
     final transactionsAsync = ref.watch(transactionsStreamProvider);
     final categories = ref.watch(categoriesProvider);
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -33,22 +37,37 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 0,
         centerTitle: true,
-        title: Text('TRANSACTION HISTORY', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: isDark ? Colors.white.withValues(alpha: 0.5) : Colors.black26)),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.notifications_outlined),
-            color: isDark ? AppTheme.onPrimary : AppTheme.primaryColor,
-            onPressed: () {},
-          ),
-          const SizedBox(width: 8),
+        title: Text('TRANSACTION HISTORY', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),
+        actions: const [
+          SizedBox(width: 8),
         ],
       ),
       body: transactionsAsync.when(
         data: (transactions) {
-          final filteredItems = transactions
+          var filteredItems = transactions
               .where((t) => t.title.toLowerCase().contains(_searchQuery.toLowerCase()))
               .toList();
-          filteredItems.sort((a, b) => b.date.compareTo(a.date));
+
+          if (_currentFilter != TransactionFilter.all) {
+            filteredItems = filteredItems.where((t) {
+              if (_currentFilter == TransactionFilter.income) return t.type == TransactionType.income;
+              if (_currentFilter == TransactionFilter.expense) return t.type == TransactionType.expense;
+              return true;
+            }).toList();
+          }
+
+          filteredItems.sort((a, b) {
+            switch (_currentSort) {
+              case TransactionSort.dateDesc:
+                return b.date.compareTo(a.date);
+              case TransactionSort.dateAsc:
+                return a.date.compareTo(b.date);
+              case TransactionSort.amountDesc:
+                return b.amount.compareTo(a.amount);
+              case TransactionSort.amountAsc:
+                return a.amount.compareTo(b.amount);
+            }
+          });
 
           // Calculate stats for current month
           final now = DateTime.now();
@@ -86,13 +105,13 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               if (index == 0) {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 24),
-                  child: _buildSearchFilterBar(isDark),
+                  child: _buildSearchFilterBar(theme),
                 );
               }
               if (index == 1) {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 32),
-                  child: _buildStatsGrid(totalSpent, savedThisMonth, isDark),
+                  child: _buildStatsGrid(totalSpent, savedThisMonth, theme),
                 );
               }
               if (index == 2) {
@@ -102,9 +121,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 48),
                       child: Column(
                         children: [
-                          Icon(Icons.history_toggle_off, size: 48, color: isDark ? Colors.white30 : Colors.black26),
+                          Icon(Icons.history_toggle_off, size: 48, color: theme.colorScheme.onSurface.withValues(alpha: 0.2)),
                           const SizedBox(height: 8),
-                          Text('No transactions found', style: TextStyle(color: isDark ? Colors.white54 : Colors.black54)),
+                          Text('No transactions found', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
                         ],
                       ),
                     ),
@@ -139,12 +158,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                       letterSpacing: 0.5,
-                      color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 );
               } else if (item is Transaction) {
-                return _buildTransactionItem(item, isDark, categories);
+                return _buildTransactionItem(item, theme, categories);
               }
               
               return const SizedBox.shrink();
@@ -158,22 +177,22 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     );
   }
 
-  Widget _buildSearchFilterBar(bool isDark) {
+  Widget _buildSearchFilterBar(ThemeData theme) {
     return Row(
       children: [
         Expanded(
           child: Container(
             decoration: BoxDecoration(
-              color: isDark ? AppTheme.darkTheme.cardTheme.color : Colors.white,
+              color: theme.cardTheme.color,
               borderRadius: BorderRadius.circular(12),
             ),
             child: TextField(
               onChanged: (val) => setState(() => _searchQuery = val),
-              style: TextStyle(fontSize: 16, color: isDark ? Colors.white : AppTheme.onSurface),
+              style: TextStyle(fontSize: 16, color: theme.colorScheme.onSurface),
               decoration: InputDecoration(
                 hintText: 'Search transactions...',
-                hintStyle: TextStyle(color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant),
-                prefixIcon: Icon(Icons.search, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant),
+                hintStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                prefixIcon: Icon(Icons.search, color: theme.colorScheme.onSurfaceVariant),
                 border: InputBorder.none,
                 contentPadding: const EdgeInsets.symmetric(vertical: 16),
               ),
@@ -181,23 +200,118 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           ),
         ),
         const SizedBox(width: 12),
-        Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: AppTheme.primaryColor,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(color: AppTheme.primaryColor.withValues(alpha: 0.3), blurRadius: 8, offset: const Offset(0, 4)),
-            ],
+        GestureDetector(
+          onTap: () => _showFilterBottomSheet(context, theme),
+          child: Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primary,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                BoxShadow(color: theme.colorScheme.primary.withValues(alpha: 0.3), blurRadius: 8, offset: const Offset(0, 4)),
+              ],
+            ),
+            child: Icon(Icons.filter_list, color: theme.colorScheme.onPrimary),
           ),
-          child: const Icon(Icons.filter_list, color: Colors.white),
         ),
       ],
     );
   }
 
-  Widget _buildStatsGrid(double spent, double saved, bool isDark) {
+  void _showFilterBottomSheet(BuildContext context, ThemeData theme) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) {
+          return Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: theme.cardTheme.color,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Filter & Sort', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface)),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                Text('TRANSACTION TYPE', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurfaceVariant, letterSpacing: 1.2)),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: TransactionFilter.values.map((f) {
+                    final isSelected = _currentFilter == f;
+                    return ChoiceChip(
+                      label: Text(f.name.toUpperCase()),
+                      selected: isSelected,
+                      onSelected: (val) {
+                        setModalState(() => _currentFilter = f);
+                        setState(() => _currentFilter = f);
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 24),
+                Text('SORT BY', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurfaceVariant, letterSpacing: 1.2)),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: TransactionSort.values.map((s) {
+                    final isSelected = _currentSort == s;
+                    String label = '';
+                    switch (s) {
+                      case TransactionSort.dateDesc: label = 'NEWEST FIRST'; break;
+                      case TransactionSort.dateAsc: label = 'OLDEST FIRST'; break;
+                      case TransactionSort.amountDesc: label = 'HIGHEST AMOUNT'; break;
+                      case TransactionSort.amountAsc: label = 'LOWEST AMOUNT'; break;
+                    }
+                    return ChoiceChip(
+                      label: Text(label),
+                      selected: isSelected,
+                      onSelected: (val) {
+                        setModalState(() => _currentSort = s);
+                        setState(() => _currentSort = s);
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 40),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      backgroundColor: theme.colorScheme.primary,
+                      foregroundColor: theme.colorScheme.onPrimary,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                    child: const Text('Apply', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildStatsGrid(double spent, double saved, ThemeData theme) {
     return Row(
       children: [
         Expanded(
@@ -205,9 +319,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             height: 112,
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: isDark ? AppTheme.darkTheme.cardTheme.color : AppTheme.surfaceContainerHigh,
+              color: theme.cardTheme.color,
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: AppTheme.outlineVariant.withValues(alpha: 0.1)),
+              border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -219,7 +333,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0.5,
-                    color: isDark ? Colors.white70 : AppTheme.onSurfaceVariant,
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
                 FittedBox(
@@ -230,7 +344,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : AppTheme.primaryColor,
+                      color: theme.colorScheme.onSurface,
                       fontFamily: 'Inter',
                     ),
                   ),
@@ -245,9 +359,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             height: 112,
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppTheme.secondaryContainer,
+              color: theme.colorScheme.secondaryContainer,
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: AppTheme.secondaryColor.withValues(alpha: 0.1)),
+              border: Border.all(color: theme.colorScheme.secondary.withValues(alpha: 0.2)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -259,7 +373,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0.5,
-                    color: AppTheme.onSecondaryContainer,
+                    color: theme.colorScheme.onSecondaryContainer,
                   ),
                 ),
                 FittedBox(
@@ -270,7 +384,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w600,
-                      color: AppTheme.secondaryColor,
+                      color: theme.colorScheme.secondary,
                       fontFamily: 'Inter',
                     ),
                   ),
@@ -286,14 +400,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   // This method is now inlined in the ListView.builder to allow lazy loading
   // Widget _buildTransactionGroup(String dateStr, List<Transaction> txs, bool isDark) {
 
-  Widget _buildTransactionItem(Transaction t, bool isDark, List<dynamic> categories) {
+  Widget _buildTransactionItem(Transaction t, ThemeData theme, List<dynamic> categories) {
     final isIncome = t.type == TransactionType.income;
     final sign = isIncome ? '+' : '-';
-    final amountColor = isIncome ? AppTheme.secondaryColor : AppTheme.primaryColor;
+    final amountColor = isIncome ? theme.colorScheme.secondary : theme.colorScheme.primary;
 
     IconData iconData = Icons.receipt_long;
-    Color iconColor = AppTheme.primaryColor;
-    Color bgColor = AppTheme.primaryColor.withValues(alpha: 0.1);
+    Color iconColor = theme.colorScheme.primary;
+    Color bgColor = theme.colorScheme.primary.withValues(alpha: 0.1);
 
     final catName = t.category.trim().toLowerCase();
     
@@ -328,12 +442,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         bgColor = Colors.purple[100]!;
       } else if (isIncome) {
         iconData = Icons.payments;
-        iconColor = AppTheme.secondaryColor;
-        bgColor = AppTheme.secondaryContainer;
+        iconColor = theme.colorScheme.secondary;
+        bgColor = theme.colorScheme.secondaryContainer;
       }
     }
 
-    if (isDark) {
+    if (theme.brightness == Brightness.dark) {
       bgColor = iconColor.withValues(alpha: 0.2);
     }
 
@@ -354,11 +468,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: isDark ? AppTheme.darkTheme.cardTheme.color : Colors.white,
+          color: theme.cardTheme.color,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppTheme.outlineVariant.withValues(alpha: 0.2)),
-          boxShadow: const [
-            BoxShadow(color: Color(0x0D0A3D62), blurRadius: 12, offset: Offset(0, 4))
+          border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+          boxShadow: [
+            BoxShadow(color: theme.colorScheme.shadow.withValues(alpha: 0.05), blurRadius: 12, offset: const Offset(0, 4))
           ],
         ),
         child: Row(
@@ -379,7 +493,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : AppTheme.onSurface,
+                      color: theme.colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -389,7 +503,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
-                            color: isDark ? Colors.white10 : AppTheme.surfaceContainer,
+                            color: theme.colorScheme.surfaceContainer,
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
@@ -400,7 +514,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                               fontSize: 10,
                               fontWeight: FontWeight.w600,
                               letterSpacing: 0.5,
-                              color: isDark ? Colors.white70 : AppTheme.onSurfaceVariant,
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ),
@@ -410,7 +524,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                         DateFormat('hh:mm a').format(t.date),
                         style: TextStyle(
                           fontSize: 12,
-                          color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant,
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -437,7 +551,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E293B) : Colors.white,
+        backgroundColor: Theme.of(context).cardTheme.color,
         title: const Text('Delete Transaction?', style: TextStyle(fontWeight: FontWeight.bold)),
         content: const Text('This will also adjust your wallet balance automatically.'),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),

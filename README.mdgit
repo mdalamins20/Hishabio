@@ -1,0 +1,1 @@
+# Hishabio initgit add README.mdgit commit -m first commitgit branch -M maingit remote add origin https://github.com/mdalamins20/Hishabio.gitgit push -u origin main

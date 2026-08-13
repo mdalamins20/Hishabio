@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dashboard_screen.dart';
 import '../transactions/history_screen.dart';
 import '../statistics/statistics_screen.dart';
-import '../profile/app_profiles_screen.dart';
+
+import '../notebook/notebook_screen.dart';
+import '../tools/calculator_screen.dart';
 
 import '../../providers/categories_provider.dart';
-import 'package:curved_navigation_bar/curved_navigation_bar.dart';
+
 
 class MainLayout extends ConsumerStatefulWidget {
   const MainLayout({super.key});
@@ -22,7 +24,8 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
     DashboardScreen(),
     HistoryScreen(),
     StatisticsScreen(),
-    AppProfilesScreen(),
+    NotebookScreen(),
+    CalculatorScreen(),
   ];
 
   @override
@@ -36,35 +39,145 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
       extendBody: true,
-      body: IndexedStack(
+      body: FadeIndexedStack(
         index: _currentIndex,
         children: _screens,
       ),
 
-      bottomNavigationBar: CurvedNavigationBar(
-        index: _currentIndex,
-        height: 60.0,
-        items: <Widget>[
-          Icon(Icons.home_rounded, size: 30, color: _currentIndex == 0 ? (isDark ? Colors.white : const Color(0xFF00714D)) : (isDark ? const Color(0xFFC2C7CF) : const Color(0xFF42474E))),
-          Icon(Icons.history_rounded, size: 30, color: _currentIndex == 1 ? (isDark ? Colors.white : const Color(0xFF00714D)) : (isDark ? const Color(0xFFC2C7CF) : const Color(0xFF42474E))),
-          Icon(Icons.leaderboard_rounded, size: 30, color: _currentIndex == 2 ? (isDark ? Colors.white : const Color(0xFF00714D)) : (isDark ? const Color(0xFFC2C7CF) : const Color(0xFF42474E))),
-          Icon(Icons.person_rounded, size: 30, color: _currentIndex == 3 ? (isDark ? Colors.white : const Color(0xFF00714D)) : (isDark ? const Color(0xFFC2C7CF) : const Color(0xFF42474E))),
-        ],
-        color: isDark ? const Color(0xFF213145) : const Color(0xFFE5EEFF),
-        buttonBackgroundColor: isDark ? const Color(0xFF006C49) : const Color(0xFF6CF8BB),
-        backgroundColor: Colors.transparent,
-        animationCurve: Curves.easeInOut,
-        animationDuration: const Duration(milliseconds: 300),
-        onTap: (index) {
-          setState(() {
-            _currentIndex = index;
-          });
-        },
-        letIndexChange: (index) => true,
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          decoration: BoxDecoration(
+            color: theme.cardTheme.color,
+            borderRadius: BorderRadius.circular(32),
+            boxShadow: [
+              BoxShadow(
+                color: theme.colorScheme.shadow.withValues(alpha: 0.1),
+                blurRadius: 20,
+                offset: const Offset(0, 10),
+              )
+            ],
+            border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final tabWidth = constraints.maxWidth / 5;
+              return Stack(
+                children: [
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 400),
+                    curve: Curves.easeOutCubic,
+                    left: _currentIndex * tabWidth,
+                    top: 0,
+                    bottom: 0,
+                    width: tabWidth,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _buildNavItem(Icons.home_rounded, 0, theme, tabWidth),
+                      _buildNavItem(Icons.history_rounded, 1, theme, tabWidth),
+                      _buildNavItem(Icons.leaderboard_rounded, 2, theme, tabWidth),
+                      _buildNavItem(Icons.note_alt_rounded, 3, theme, tabWidth),
+                      _buildNavItem(Icons.calculate_rounded, 4, theme, tabWidth),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNavItem(IconData icon, int index, ThemeData theme, double width) {
+    final isSelected = _currentIndex == index;
+
+    return GestureDetector(
+      onTap: () => setState(() => _currentIndex = index),
+      behavior: HitTestBehavior.opaque,
+      child: SizedBox(
+        width: width,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: TweenAnimationBuilder<Color?>(
+            tween: ColorTween(
+              end: isSelected ? theme.colorScheme.onPrimary : theme.colorScheme.onSurfaceVariant,
+            ),
+            duration: const Duration(milliseconds: 300),
+            builder: (context, color, child) {
+              return Icon(
+                icon,
+                color: color,
+                size: 26,
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class FadeIndexedStack extends StatefulWidget {
+  final int index;
+  final List<Widget> children;
+  final Duration duration;
+
+  const FadeIndexedStack({
+    super.key,
+    required this.index,
+    required this.children,
+    this.duration = const Duration(milliseconds: 300),
+  });
+
+  @override
+  State<FadeIndexedStack> createState() => _FadeIndexedStackState();
+}
+
+class _FadeIndexedStackState extends State<FadeIndexedStack> with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this, duration: widget.duration);
+    _controller.forward();
+  }
+
+  @override
+  void didUpdateWidget(FadeIndexedStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.index != oldWidget.index) {
+      _controller.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _controller,
+      child: IndexedStack(
+        index: widget.index,
+        children: widget.children,
       ),
     );
   }

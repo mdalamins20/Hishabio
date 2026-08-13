@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _notificationsPlugin = FlutterLocalNotificationsPlugin();
-  static const int dailyReminderId = 1001;
 
   static Future<void> initialize({
     void Function(NotificationResponse)? onBackgroundNotificationResponse,
@@ -34,45 +33,6 @@ class NotificationService {
     }
   }
 
-  static Future<void> scheduleDailyReminder(TimeOfDay time) async {
-    final now = tz.TZDateTime.now(tz.local);
-    var scheduledDate = tz.TZDateTime(tz.local, now.year, now.month, now.day, time.hour, time.minute);
-    if (scheduledDate.isBefore(now)) {
-      scheduledDate = scheduledDate.add(const Duration(days: 1));
-    }
-
-    final AndroidNotificationDetails androidDetails = const AndroidNotificationDetails(
-      'daily_reminder_channel_v3',
-      'Daily Reminder',
-      channelDescription: 'Daily reminder to add your expenses',
-      importance: Importance.max,
-      priority: Priority.high,
-      playSound: true,
-      enableVibration: true,
-      icon: '@mipmap/ic_launcher',
-    );
-
-    final NotificationDetails notificationDetails = NotificationDetails(
-      android: androidDetails,
-    );
-
-    await _notificationsPlugin.cancel(dailyReminderId);
-
-    await _notificationsPlugin.zonedSchedule(
-      dailyReminderId,
-      'Hishabio Reminder',
-      'Have you tracked your expenses for today?',
-      scheduledDate,
-      notificationDetails,
-      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      matchDateTimeComponents: DateTimeComponents.time,
-    );
-  }
-
-  static Future<void> cancelDailyReminder() async {
-    await _notificationsPlugin.cancel(dailyReminderId);
-  }
 
   static Future<void> showNotification({
     required int id,

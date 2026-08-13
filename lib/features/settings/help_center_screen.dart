@@ -25,13 +25,12 @@ class HelpCenterScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         centerTitle: true,
-        title: Text('HELP CENTER', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: isDark ? Colors.white.withValues(alpha: 0.5) : Colors.black26)),
+        title: Text('HELP CENTER', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),
         backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 0,
       ),
@@ -42,9 +41,9 @@ class HelpCenterScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 20),
-            _buildSearchHeader(isDark),
+            _buildSearchHeader(theme),
             const SizedBox(height: 32),
-            _buildSectionHeader('Key Features & Guides', isDark),
+            _buildSectionHeader('Key Features & Guides', theme),
             const SizedBox(height: 16),
             _buildHelpTile(
               context,
@@ -52,19 +51,42 @@ class HelpCenterScreen extends StatelessWidget {
               '100% Local Data Storage',
               'All your financial data is securely encrypted and stored entirely on your local device. We do not collect or store your private data on our servers.',
               Colors.green,
-              isDark,
+              theme,
             ),
-
+            _buildHelpTile(
+              context,
+              Icons.account_balance_wallet_rounded,
+              'Multiple Accounts',
+              'Create and manage multiple wallets like Cash, Bank, and Mobile Banking. Track the balance for each account separately from the Wallet page.',
+              const Color(0xFF6366F1),
+              theme,
+            ),
+            _buildHelpTile(
+              context,
+              Icons.pie_chart_rounded,
+              'Budgets & Insights',
+              'Set monthly budgets for your spending categories. The app will provide dynamic insights based on your spending velocity to help you save more.',
+              Colors.orange,
+              theme,
+            ),
+            _buildHelpTile(
+              context,
+              Icons.savings_rounded,
+              'Savings Goals',
+              'Set a target amount for your future goals and easily track your progress in real-time under the Growth Goal section.',
+              Colors.teal,
+              theme,
+            ),
             _buildHelpTile(
               context,
               Icons.picture_as_pdf_rounded,
-              'Exporting Reports',
-              'Go to Settings > Export Data to generate professional PDF or CSV reports of your transactions.',
+              'Exporting & Importing',
+              'Go to Settings > Export Data to generate professional PDF or CSV reports. You can also securely backup and restore your data using CSV files.',
               Colors.redAccent,
-              isDark,
+              theme,
             ),
             const SizedBox(height: 32),
-            _buildSectionHeader(context.tr('quick_support'), isDark),
+            _buildSectionHeader(context.tr('quick_support'), theme),
             const SizedBox(height: 16),
             _buildContactButton(
               context,
@@ -72,10 +94,8 @@ class HelpCenterScreen extends StatelessWidget {
               'Email Support',
               'smartwallet.bd@gmail.com',
               Colors.blue,
-              isDark,
               onTap: () => _launchEmail(context),
             ),
-            const SizedBox(height: 40),
             const SizedBox(height: 40),
           ],
         ),
@@ -83,56 +103,52 @@ class HelpCenterScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildSearchHeader(bool isDark) {
+  Widget _buildSearchHeader(ThemeData theme) {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDark ? [const Color(0xFF1E293B), const Color(0xFF0F172A)] : [const Color(0xFFF8FAFC), Colors.white],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: theme.cardTheme.color,
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.05)),
+        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'How can we help?',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: isDark ? Colors.white : const Color(0xFF0F172A)),
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: theme.colorScheme.onSurface),
           ),
           const SizedBox(height: 8),
           Text(
             'Find answers to common questions below.',
-            style: TextStyle(fontSize: 14, color: isDark ? Colors.white38 : Colors.grey[600]),
+            style: TextStyle(fontSize: 14, color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildSectionHeader(String title, bool isDark) {
+  Widget _buildSectionHeader(String title, ThemeData theme) {
     return Text(
       title.toUpperCase(),
       style: TextStyle(
         fontSize: 11,
         fontWeight: FontWeight.w800,
-        color: isDark ? Colors.white38 : Colors.grey[500],
+        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
         letterSpacing: 1.2,
       ),
     );
   }
 
-  Widget _buildHelpTile(BuildContext context, IconData icon, String title, String desc, Color color, bool isDark) {
+  Widget _buildHelpTile(BuildContext context, IconData icon, String title, String desc, Color color, ThemeData theme) {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: theme.cardTheme.color,
         borderRadius: BorderRadius.circular(24),
-        boxShadow: isDark ? null : [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 15, offset: const Offset(0, 8))],
-        border: isDark ? Border.all(color: Colors.white.withValues(alpha: 0.05)) : null,
+        boxShadow: [BoxShadow(color: theme.colorScheme.shadow.withValues(alpha: 0.05), blurRadius: 15, offset: const Offset(0, 8))],
+        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -149,12 +165,12 @@ class HelpCenterScreen extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: theme.colorScheme.onSurface),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   desc,
-                  style: TextStyle(fontSize: 13, height: 1.5, color: isDark ? Colors.white54 : Colors.grey[600]),
+                  style: TextStyle(fontSize: 13, height: 1.5, color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
                 ),
               ],
             ),
@@ -164,7 +180,7 @@ class HelpCenterScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildContactButton(BuildContext context, IconData icon, String title, String subtitle, Color color, bool isDark, {VoidCallback? onTap}) {
+  Widget _buildContactButton(BuildContext context, IconData icon, String title, String subtitle, Color color, {VoidCallback? onTap}) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(24),

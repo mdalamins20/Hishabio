@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dart:io';
@@ -355,18 +355,16 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
   Widget build(BuildContext context) {
     final profileState = ref.watch(profileManagerProvider);
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        systemOverlayStyle: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          color: isDark ? AppTheme.onPrimary : AppTheme.primaryColor,
+          color: theme.appBarTheme.iconTheme?.color ?? theme.colorScheme.onSurface,
           onPressed: () => Navigator.pop(context),
         ),
         centerTitle: true,
@@ -376,7 +374,7 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
             fontSize: 14,
             fontWeight: FontWeight.w900,
             letterSpacing: 2,
-            color: isDark ? Colors.white.withValues(alpha: 0.5) : Colors.black26,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
           ),
         ),
         actions: [
@@ -384,7 +382,7 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
             onPressed: () {
               Navigator.push(context, MaterialPageRoute(builder: (context) => const SettingsScreen()));
             },
-            icon: Icon(Icons.settings_outlined, color: isDark ? AppTheme.onPrimary : AppTheme.primaryColor),
+            icon: Icon(Icons.settings_outlined, color: theme.appBarTheme.iconTheme?.color ?? theme.colorScheme.onSurface),
           ),
         ],
       ),
@@ -395,9 +393,9 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 16),
-              Text('Switch Profile', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: isDark ? AppTheme.onPrimary : AppTheme.primaryColor, letterSpacing: -0.5)),
+              Text('Switch Profile', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface, letterSpacing: -0.5)),
               const SizedBox(height: 8),
-              Text('Manage your personal and business accounts in one place.', style: TextStyle(fontSize: 16, color: Colors.grey[600])),
+              Text('Manage your personal and business accounts in one place.', style: TextStyle(fontSize: 16, color: theme.colorScheme.onSurfaceVariant)),
               const SizedBox(height: 32),
               
               // Profiles Grid
@@ -413,11 +411,11 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
                 itemCount: profileState.profiles.length + 1, // +1 for Add New Profile
                 itemBuilder: (context, index) {
                   if (index == profileState.profiles.length) {
-                    return _buildAddProfileCard(isDark);
+                    return _buildAddProfileCard(theme);
                   }
                   final profile = profileState.profiles[index];
                   final isActive = profile.id == profileState.activeProfileId;
-                  return _buildProfileCard(profile, isActive, isDark);
+                  return _buildProfileCard(profile, isActive, theme);
                 },
               ),
               
@@ -429,7 +427,7 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
     );
   }
 
-  Widget _buildProfileCard(ProfileInfo profile, bool isActive, bool isDark) {
+  Widget _buildProfileCard(ProfileInfo profile, bool isActive, ThemeData theme) {
     final iconData = profile.iconCodePoint != null
         // ignore: non_const_argument_for_const_parameter
         ? IconData(profile.iconCodePoint!, fontFamily: 'MaterialIcons')
@@ -449,10 +447,10 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          color: theme.cardTheme.color,
           borderRadius: BorderRadius.circular(20),
-          border: isActive ? Border.all(color: AppTheme.primaryColor, width: 2) : Border.all(color: Colors.grey.withValues(alpha: 0.2)),
-          boxShadow: isDark ? null : [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4))],
+          border: isActive ? Border.all(color: theme.colorScheme.primary, width: 2) : Border.all(color: theme.colorScheme.outlineVariant),
+          boxShadow: [BoxShadow(color: theme.colorScheme.shadow.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, 4))],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -468,37 +466,37 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
                     : Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: isActive ? AppTheme.primaryColor.withValues(alpha: 0.1) : AppTheme.secondaryColor.withValues(alpha: 0.1),
+                          color: isActive ? theme.colorScheme.primary.withValues(alpha: 0.1) : theme.colorScheme.secondary.withValues(alpha: 0.1),
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(iconData, color: isActive ? AppTheme.primaryColor : AppTheme.secondaryColor, size: 24),
+                        child: Icon(iconData, color: isActive ? theme.colorScheme.primary : theme.colorScheme.secondary, size: 24),
                       ),
                 if (isActive)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: AppTheme.secondaryContainer,
+                      color: theme.colorScheme.secondaryContainer,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Text('ACTIVE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.onSecondaryContainer)),
+                    child: Text('ACTIVE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: theme.colorScheme.onSecondaryContainer)),
                   ),
               ],
             ),
             const Spacer(),
-            Text(profile.name.toUpperCase(), style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.grey[500], letterSpacing: 1.1)),
+            Text(profile.name.toUpperCase(), style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurfaceVariant, letterSpacing: 1.1)),
             const SizedBox(height: 4),
-            Text(profile.name, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black), maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(profile.name, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface), maxLines: 1, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 8),
             Row(
               children: [
                 GestureDetector(
                   onTap: () => _showAddEditProfileSheet(context, profileToEdit: profile),
-                  child: const Icon(Icons.edit_outlined, size: 18, color: Colors.grey),
+                  child: Icon(Icons.edit_outlined, size: 18, color: theme.colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(width: 12),
                 GestureDetector(
                   onTap: () => _showDeleteConfirmation(context, profile),
-                  child: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
+                  child: Icon(Icons.delete_outline, size: 18, color: theme.colorScheme.error),
                 ),
               ],
             )
@@ -508,15 +506,15 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
     );
   }
 
-  Widget _buildAddProfileCard(bool isDark) {
+  Widget _buildAddProfileCard(ThemeData theme) {
     return GestureDetector(
       onTap: () => _showAddEditProfileSheet(context),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: isDark ? Colors.transparent : Colors.transparent,
+          color: Colors.transparent,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.grey.withValues(alpha: 0.4), style: BorderStyle.solid, width: 2),
+          border: Border.all(color: theme.colorScheme.outlineVariant, style: BorderStyle.solid, width: 2),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -524,13 +522,13 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppTheme.primaryColor.withValues(alpha: 0.05),
+                color: theme.colorScheme.primary.withValues(alpha: 0.05),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.add_rounded, color: AppTheme.primaryColor, size: 32),
+              child: Icon(Icons.add_rounded, color: theme.colorScheme.primary, size: 32),
             ),
             const SizedBox(height: 12),
-            const Text('Add New Profile', style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryColor, fontSize: 16), textAlign: TextAlign.center),
+            Text('Add New Profile', style: TextStyle(fontWeight: FontWeight.bold, color: theme.colorScheme.primary, fontSize: 16), textAlign: TextAlign.center),
           ],
         ),
       ),
