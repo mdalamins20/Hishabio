@@ -11,11 +11,14 @@ class PrivacyPolicyScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
+        centerTitle: true,
         title: Text(
-          context.tr('privacy_policy'), 
+          context.tr('privacy_policy').toUpperCase(), 
           style: TextStyle(
+            fontSize: 14,
             fontWeight: FontWeight.w900, 
-            color: theme.colorScheme.onSurface
+            letterSpacing: 2,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.5)
           )
         ),
         backgroundColor: theme.scaffoldBackgroundColor,

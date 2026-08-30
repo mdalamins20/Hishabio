@@ -9,6 +9,9 @@ import '../../providers/savings_provider.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../providers/settings_provider.dart';
 import '../../core/theme/app_theme.dart';
+import '../../providers/accounts_provider.dart';
+import '../../providers/transactions_provider.dart';
+import '../../models/transaction.dart' as model_tx;
 
 class SavingsGoalsScreen extends ConsumerStatefulWidget {
   const SavingsGoalsScreen({super.key});
@@ -34,10 +37,7 @@ class _SavingsGoalsScreenState extends ConsumerState<SavingsGoalsScreen> {
         elevation: 0,
         centerTitle: true,
         title: Text('SAVINGS GOALS', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: isDark ? Colors.white.withValues(alpha: 0.5) : Colors.black26)),
-        actions: [
-          IconButton(icon: const Icon(Icons.notifications_outlined), color: isDark ? AppTheme.onPrimary : AppTheme.primaryColor, onPressed: () {}),
-          const SizedBox(width: 8),
-        ],
+
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -159,35 +159,7 @@ class _SavingsGoalsScreenState extends ConsumerState<SavingsGoalsScreen> {
               },
             ),
             
-            // Promotion Card
-            if (goals.isNotEmpty)
-              Container(
-                margin: const EdgeInsets.only(top: 24, bottom: 80),
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Level Up Your Savings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
-                    const SizedBox(height: 8),
-                    Text('Join the \'SmartSaver\' challenge and earn a 0.5% APY bonus by meeting your goals 3 months in a row.', style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 12)),
-                    const SizedBox(height: 16),
-                    ElevatedButton(
-                      onPressed: () {},
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.secondaryContainer,
-                        foregroundColor: AppTheme.onSecondaryContainer,
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                      child: const Text('Join Challenge', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                    ),
-                  ],
-                ),
-              ),
+
           ],
         ),
       ),
@@ -198,6 +170,11 @@ class _SavingsGoalsScreenState extends ConsumerState<SavingsGoalsScreen> {
     double percent = goal.targetAmount > 0 ? (goal.currentAmount / goal.targetAmount).clamp(0.0, 1.0) : 0;
     
     return GestureDetector(
+      onTap: () {
+        if (goal.currentAmount < goal.targetAmount) {
+          _showAddFundsDialog(context, ref, goal);
+        }
+      },
       onLongPress: () {
         showDialog(
           context: context,
@@ -206,14 +183,6 @@ class _SavingsGoalsScreenState extends ConsumerState<SavingsGoalsScreen> {
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ListTile(
-                  leading: const Icon(Icons.add),
-                  title: const Text('Add Funds'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _showAddFundsDialog(context, ref, goal);
-                  },
-                ),
                 ListTile(
                   leading: const Icon(Icons.edit),
                   title: const Text('Edit Goal'),
@@ -323,27 +292,107 @@ class _SavingsGoalsScreenState extends ConsumerState<SavingsGoalsScreen> {
 
   void _showAddFundsDialog(BuildContext context, WidgetRef ref, SavingsGoal goal) {
     final amountController = TextEditingController();
+    String? selectedAccountId;
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final accounts = ref.watch(accountsProvider);
+          if (accounts.isNotEmpty && selectedAccountId == null) {
+            selectedAccountId = accounts.first.id;
+          }
+
+          return AlertDialog(
+            title: Text('Add Funds to ${goal.title}'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: amountController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [CurrencyInputFormatter()],
+                  decoration: const InputDecoration(labelText: 'Amount', prefixIcon: Icon(Icons.attach_money)),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  value: selectedAccountId,
+                  decoration: const InputDecoration(labelText: 'From Wallet', prefixIcon: Icon(Icons.account_balance_wallet)),
+                  items: accounts.map((account) {
+                    return DropdownMenuItem(
+                      value: account.id,
+                      child: Text(account.name),
+                    );
+                  }).toList(),
+                  onChanged: (value) => setDialogState(() => selectedAccountId = value),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+              ElevatedButton(
+                onPressed: () {
+                  if (amountController.text.isNotEmpty && selectedAccountId != null) {
+                    final amount = double.parse(amountController.text.replaceAll(',', ''));
+                    final selectedAccount = accounts.firstWhere((a) => a.id == selectedAccountId);
+                    
+                    // Deduct from account by adding expense transaction
+                    final tx = model_tx.Transaction(
+                      id: const Uuid().v4(),
+                      title: 'Deposit to Savings: ${goal.title}',
+                      amount: amount,
+                      date: DateTime.now(),
+                      type: model_tx.TransactionType.expense,
+                      category: 'Savings',
+                      account: selectedAccount.name,
+                      note: 'Goal ID: ${goal.id}',
+                    );
+                    ref.read(transactionsProvider.notifier).addTransaction(tx);
+                    
+                    // Add contribution
+                    ref.read(savingsGoalsProvider.notifier).addContribution(goal.id, amount);
+                    Navigator.pop(context);
+                    
+                    if (goal.currentAmount + amount >= goal.targetAmount) {
+                      _showCongratsDialog(context, goal.title);
+                    }
+                  }
+                },
+                child: const Text('Add'),
+              ),
+            ],
+          );
+        }
+      ),
+    );
+  }
+
+  void _showCongratsDialog(BuildContext context, String goalTitle) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Add Funds to ${goal.title}'),
-        content: TextField(
-          controller: amountController,
-          keyboardType: TextInputType.number,
-          inputFormatters: [CurrencyInputFormatter()],
-          decoration: const InputDecoration(labelText: 'Amount', prefixIcon: Icon(Icons.attach_money)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Column(
+          children: [
+            Icon(Icons.emoji_events, color: Colors.amber, size: 64),
+            SizedBox(height: 16),
+            Text('Congratulations!', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 24)),
+          ],
         ),
+        content: Text(
+          'You have successfully completed your savings goal:\n"$goalTitle"\n\nThis goal is now archived and you can celebrate your achievement!',
+          textAlign: TextAlign.center,
+        ),
+        actionsAlignment: MainAxisAlignment.center,
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           ElevatedButton(
-            onPressed: () {
-              if (amountController.text.isNotEmpty) {
-                final amount = double.parse(amountController.text.replaceAll(',', ''));
-                ref.read(savingsGoalsProvider.notifier).addContribution(goal.id, amount);
-                Navigator.pop(context);
-              }
-            },
-            child: const Text('Add'),
+            onPressed: () => Navigator.pop(context),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+            ),
+            child: const Text('Awesome!'),
           ),
         ],
       ),

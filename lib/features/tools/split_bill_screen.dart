@@ -71,15 +71,9 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
     final pdf = pw.Document();
     final now = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
 
-    // Load Bengali-supporting font
-    final fontData = await rootBundle.load(
-      'assets/fonts/HindSiliguri-Regular.ttf',
-    );
-    final fontBoldData = await rootBundle.load(
-      'assets/fonts/HindSiliguri-Bold.ttf',
-    );
-    final font = pw.Font.ttf(fontData);
-    final fontBold = pw.Font.ttf(fontBoldData);
+    // Load Bengali font from PdfGoogleFonts to ensure PDF parser compatibility
+    final font = await PdfGoogleFonts.hindSiliguriRegular();
+    final fontBold = await PdfGoogleFonts.hindSiliguriBold();
 
     pdf.addPage(
       pw.Page(

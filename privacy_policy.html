@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Privacy Policy - Hishabio</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --primary: #002743;
+            --primary-light: #0A3D62;
+            --secondary: #006C49;
+            --text-main: #333333;
+            --text-muted: #666666;
+            --bg-color: #F8F9FA;
+            --card-bg: #FFFFFF;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', sans-serif;
+            scroll-behavior: smooth;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Header */
+        header {
+            background-color: var(--primary);
+            color: white;
+            padding: 60px 20px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        header::after {
+            content: '';
+            position: absolute;
+            bottom: -50px;
+            left: 0;
+            right: 0;
+            height: 100px;
+            background: var(--bg-color);
+            transform: skewY(-3deg);
+            z-index: 1;
+        }
+
+        .header-content {
+            position: relative;
+            z-index: 2;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            font-size: 3rem;
+            font-weight: 900;
+            letter-spacing: 2px;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            font-size: 1.1rem;
+            color: #80A8D3;
+            font-weight: 400;
+        }
+
+        /* Layout Container */
+        .layout {
+            display: flex;
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            gap: 40px;
+            position: relative;
+            z-index: 2;
+        }
+
+        /* Sidebar Navigation */
+        .sidebar {
+            width: 250px;
+            flex-shrink: 0;
+            position: sticky;
+            top: 40px;
+            align-self: start;
+        }
+
+        .sidebar ul {
+            list-style: none;
+            padding: 0;
+        }
+
+        .sidebar li {
+            margin-bottom: 12px;
+        }
+
+        .sidebar a {
+            text-decoration: none;
+            color: var(--text-muted);
+            font-weight: 500;
+            font-size: 0.95rem;
+            display: block;
+            padding: 8px 16px;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .sidebar a:hover {
+            background: rgba(0, 39, 67, 0.05);
+            color: var(--primary);
+        }
+
+        /* Main Content */
+        .main-content {
+            flex-grow: 1;
+            background: var(--card-bg);
+            border-radius: 24px;
+            padding: 40px;
+            box-shadow: 0 10px 30px rgba(0, 39, 67, 0.05);
+        }
+
+        .last-updated {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            margin-bottom: 30px;
+            font-weight: 500;
+            display: inline-block;
+            background: rgba(0, 39, 67, 0.05);
+            padding: 8px 16px;
+            border-radius: 100px;
+        }
+
+        section {
+            margin-bottom: 50px;
+            scroll-margin-top: 40px;
+        }
+
+        h2 {
+            color: var(--primary);
+            font-size: 1.5rem;
+            margin-bottom: 15px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        h2::before {
+            content: '';
+            display: block;
+            width: 8px;
+            height: 24px;
+            background: var(--secondary);
+            border-radius: 4px;
+        }
+
+        p {
+            margin-bottom: 15px;
+            color: var(--text-muted);
+            font-size: 1.05rem;
+        }
+
+        ul.content-list {
+            margin-bottom: 20px;
+            padding-left: 20px;
+            color: var(--text-muted);
+        }
+
+        ul.content-list li {
+            margin-bottom: 10px;
+            font-size: 1.05rem;
+        }
+
+        .highlight-box {
+            background-color: rgba(0, 108, 73, 0.05);
+            border-left: 4px solid var(--secondary);
+            padding: 20px;
+            border-radius: 0 12px 12px 0;
+            margin: 30px 0;
+        }
+
+        .highlight-box p {
+            margin: 0;
+            color: var(--primary);
+            font-weight: 600;
+        }
+
+        .permission-badge {
+            display: inline-block;
+            background: var(--primary);
+            color: white;
+            font-size: 0.8rem;
+            padding: 4px 10px;
+            border-radius: 6px;
+            margin-right: 8px;
+            font-weight: 600;
+        }
+
+        /* Footer */
+        footer {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        .contact-link {
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 600;
+            transition: color 0.3s ease;
+        }
+
+        .contact-link:hover {
+            color: var(--secondary);
+        }
+
+        @media (max-width: 900px) {
+            .layout {
+                flex-direction: column;
+            }
+
+            .sidebar {
+                width: 100%;
+                position: static;
+                background: var(--card-bg);
+                padding: 20px;
+                border-radius: 16px;
+            }
+
+            .sidebar ul {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 10px;
+            }
+
+            .sidebar li {
+                margin: 0;
+            }
+        }
+
+        @media (max-width: 600px) {
+            h1 {
+                font-size: 2rem;
+            }
+
+            .main-content {
+                padding: 24px;
+            }
+
+            header {
+                padding: 40px 20px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div class="header-content">
+            <h1>HISHABIO</h1>
+            <p class="subtitle">Privacy Policy & Terms of Service</p>
+        </div>
+    </header>
+
+    <div class="layout">
+        <aside class="sidebar">
+            <ul>
+                <li><a href="#data-storage">1. Data Storage</a></li>
+                <li><a href="#permissions">2. Device Permissions</a></li>
+                <li><a href="#third-party">3. Third-Party Services</a></li>
+                <li><a href="#backup">4. Backup & Recovery</a></li>
+                <li><a href="#security">5. Security</a></li>
+                <li><a href="#contact">6. Contact Us</a></li>
+            </ul>
+        </aside>
+
+        <main class="main-content">
+            <div class="last-updated">Last Updated: August 15, 2026</div>
+
+            <p>Welcome to Hishabio. We believe in complete transparency and absolute user privacy. This document
+                outlines exactly how we handle your data and what permissions our application requires.</p>
+
+            <div class="highlight-box">
+                <p>TL;DR: Hishabio is an offline-first application. We do not collect, monitor, sell, or transmit any of
+                    your personal or financial data to any external servers.</p>
+            </div>
+
+            <section id="data-storage">
+                <h2>1. Data Collection & Local Storage</h2>
+                <p>Hishabio is designed to function locally on your device. We do not require you to register an online
+                    account, and we do not collect any personal information (such as names, emails, phone numbers, or
+                    passwords).</p>
+                <ul class="content-list">
+                    <li><strong>100% Local Data:</strong> All your financial transactions, accounts, budgets, savings
+                        goals, and debts are stored exclusively in the local Hive database on your device.</li>
+                    <li><strong>No Background Uploads:</strong> We do not automatically upload or sync your data to our
+                        servers or any cloud platform.</li>
+                </ul>
+            </section>
+
+            <section id="permissions">
+                <h2>2. Device Permissions Explained</h2>
+                <p>To provide specific functionalities, Hishabio requests only the permissions strictly necessary for
+                    those features. We do <strong>not</strong> request camera, contacts, or location access.</p>
+                <ul class="content-list">
+                    <li><span class="permission-badge">Notifications & Alarms</span> We use
+                        <code>POST_NOTIFICATIONS</code> and Alarm permissions to send you local reminders for your
+                        budgets, scheduled transactions, and daily summaries. These are generated entirely on your
+                        device.
+                    </li>
+                    <li><span class="permission-badge">Storage & Photos</span> Optional permission requested only if you
+                        choose to export your database backup or save digital transaction receipts directly to your
+                        device's gallery.</li>
+                    <li><span class="permission-badge">Internet Access</span> Used strictly for non-tracking external
+                        API calls you initiate (such as fetching real-time currency exchange rates or Telegram bot
+                        integration if configured by you). We do not use the internet to upload your data.</li>
+                </ul>
+            </section>
+
+            <section id="third-party">
+                <h2>3. Third-Party Services & Tracking</h2>
+                <p>We respect your privacy. Hishabio does not contain any third-party analytics trackers, advertising
+                    SDKs (no ads), or data brokers that monitor your financial behavior.</p>
+            </section>
+
+            <section id="backup">
+                <h2>4. Data Backup & Recovery</h2>
+                <p>Because your data is stored locally, <strong>you are solely responsible for backing up your
+                        data</strong>. Hishabio provides a manual "Export Data" tool allowing you to save your financial
+                    history as a file. If you uninstall the app, clear the app data, or lose your device without making
+                    a backup, your data is permanently lost and cannot be recovered by us.</p>
+            </section>
+
+            <section id="security">
+                <h2>5. Security</h2>
+                <p>We prioritize the security of your local data. However, since the data resides on your physical
+                    device, we highly recommend securing your phone with a PIN, password, or biometric lock to prevent
+                    unauthorized access to the application.</p>
+            </section>
+
+            <section id="contact">
+                <h2>6. Contact Us</h2>
+                <p>If you have any questions, suggestions, or concerns regarding our Privacy Policy or data practices,
+                    please reach out to us directly.</p>
+                <p>Email: <a href="mailto:mdalaminkhalifa2002@gmail.com"
+                        class="contact-link">mdalaminkhalifa2002@gmail.com</a></p>
+            </section>
+        </main>
+    </div>
+
+    <footer>
+        <p>&copy; 2026 Hishabio. All rights reserved.</p>
+        <p>Your privacy is our priority.</p>
+    </footer>
+
+</body>
+
+</html>

@@ -175,12 +175,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
             color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
           ),
         ),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.notifications_outlined, color: theme.appBarTheme.iconTheme?.color ?? theme.colorScheme.onSurface),
-            onPressed: () {},
-          ),
-        ],
+
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -32,6 +33,7 @@ import 'features/transactions/add_transaction_screen.dart';
 import 'features/statistics/statistics_screen.dart';
 import 'features/notebook/add_note_screen.dart';
 import 'features/onboarding/onboarding_profile_screen.dart';
+import 'features/onboarding/welcome_options_screen.dart';
 
 import 'package:workmanager/workmanager.dart';
 // Removed Google deps
@@ -173,6 +175,7 @@ void main() async {
     await Hive.openBox('notifications', encryptionCipher: encryptionCipher);
     await Hive.openBox('settings', encryptionCipher: encryptionCipher);
     await Hive.openBox('sync_queue', encryptionCipher: encryptionCipher);
+    await Hive.openBox('sync_logs', encryptionCipher: encryptionCipher);
     
     // Profile Management box
     final appProfiles = await Hive.openBox(appProfilesBox);
@@ -358,14 +361,15 @@ class _HishabioAppState extends ConsumerState<HishabioApp> with WidgetsBindingOb
       title: 'Hishabio',
       debugShowCheckedModeBanner: false,
       theme: _buildTheme(context, Brightness.light, locale, fontFamily),
-      darkTheme: _buildTheme(context, Brightness.dark, locale, fontFamily),
       themeMode: themeMode,
+      themeAnimationDuration: Duration.zero,
       locale: locale,
       localizationsDelegates: const [
         AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
+        FlutterQuillLocalizations.delegate,
       ],
       supportedLocales: const [
         Locale('en', ''), 
@@ -386,7 +390,7 @@ class _HishabioAppState extends ConsumerState<HishabioApp> with WidgetsBindingOb
 
           final profileState = ref.watch(profileManagerProvider);
           if (profileState.profiles.isEmpty) {
-            return const OnboardingProfileScreen();
+            return const WelcomeOptionsScreen();
           }
 
           // Always return MainLayout (No Login required)

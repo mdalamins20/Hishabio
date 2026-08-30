@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:local_auth/local_auth.dart';
 
 class Currency {
   final String code;
@@ -54,7 +53,6 @@ final currencyProvider = NotifierProvider<CurrencyNotifier, Currency>(() {
 });
 
 class SecurityNotifier extends Notifier<bool> {
-  final LocalAuthentication _auth = LocalAuthentication();
 
   @override
   bool build() {
@@ -69,30 +67,7 @@ class SecurityNotifier extends Notifier<bool> {
 
   Future<bool> toggleLock(bool value) async {
     if (value) {
-      try {
-        final bool canAuthenticateWithBiometrics = await _auth.canCheckBiometrics;
-        final bool canAuthenticate = canAuthenticateWithBiometrics || await _auth.isDeviceSupported();
-
-        if (!canAuthenticate) return false;
-
-        final bool didAuthenticate = await _auth.authenticate(
-          localizedReason: 'Please authenticate to enable biometric lock',
-          options: const AuthenticationOptions(
-            stickyAuth: true,
-            biometricOnly: false,
-          ),
-        );
-
-        if (didAuthenticate) {
-          state = true;
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setBool('biometric_lock', true);
-          return true;
-        }
-        return false;
-      } catch (e) {
-        return false;
-      }
+      return false; // Biometric disabled
     } else {
       state = false;
       final prefs = await SharedPreferences.getInstance();

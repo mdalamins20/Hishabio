@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -172,6 +173,15 @@ class _OnboardingProfileScreenState extends ConsumerState<OnboardingProfileScree
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: Navigator.canPop(context) ? AppBar(
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back, color: theme.colorScheme.onSurface),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ) : null,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -187,16 +197,16 @@ class _OnboardingProfileScreenState extends ConsumerState<OnboardingProfileScree
                     children: [
                       const Spacer(flex: 1),
                       // App Logo or Icon
-                      Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: isDark ? Colors.grey[850] : AppTheme.primaryColor.withValues(alpha: 0.1),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.account_balance_wallet_rounded,
-                          size: 56,
-                          color: AppTheme.primaryColor,
+                      Center(
+                        child: ClipOval(
+                          child: Image.asset(
+                            'assets/logo.png',
+                            height: 96,
+                            width: 96,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) => 
+                              const Icon(Icons.account_balance_wallet_rounded, size: 56, color: AppTheme.primaryColor),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 16),

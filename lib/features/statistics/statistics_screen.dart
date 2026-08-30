@@ -894,15 +894,12 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
     final totalExpense = filtered.where((t) => t.type == TransactionType.expense).fold(0.0, (s, t) => s + t.amount);
     final netSavings = totalIncome - totalExpense;
 
-    // Load Bengali font for PDF (Offline bundled font)
-    final fontData = await rootBundle.load('assets/fonts/HindSiliguri-Regular.ttf');
-    final fontBoldData = await rootBundle.load('assets/fonts/HindSiliguri-Bold.ttf');
-    final font = pw.Font.ttf(fontData);
-    final boldFont = pw.Font.ttf(fontBoldData);
-
     final pdf = pw.Document();
     
     try {
+      // Load Bengali font from PdfGoogleFonts to ensure PDF parser compatibility
+      final font = await PdfGoogleFonts.hindSiliguriRegular();
+      final boldFont = await PdfGoogleFonts.hindSiliguriBold();
       pdf.addPage(
         pw.MultiPage(
           pageFormat: PdfPageFormat.a4,
@@ -993,11 +990,13 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
     );
 
       await Printing.layoutPdf(onLayout: (PdfPageFormat format) async => pdf.save());
-    } catch (e) {
+    } catch (e, stacktrace) {
+      debugPrint('PDF Error: $e');
+      debugPrint('PDF Stacktrace: $stacktrace');
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to generate PDF: Font or layout error.'),
+            content: Text('Failed to generate PDF: $e'),
             backgroundColor: Colors.red,
           )
         );

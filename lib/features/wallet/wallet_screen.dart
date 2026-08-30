@@ -23,14 +23,6 @@ class WalletScreen extends ConsumerWidget {
         elevation: 0,
         centerTitle: true,
         title: Text('MY WALLETS', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.notifications_outlined),
-            color: theme.appBarTheme.iconTheme?.color ?? theme.colorScheme.onSurface,
-            onPressed: () {},
-          ),
-          const SizedBox(width: 8),
-        ],
       ),
       body: accountsAsync.when(
         data: (accounts) {

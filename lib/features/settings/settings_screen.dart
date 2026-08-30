@@ -11,12 +11,19 @@ import '../../providers/font_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../services/hive_helper.dart';
-import '../../models/transaction.dart';
 import '../../providers/transactions_provider.dart';
 import '../../providers/accounts_provider.dart';
-
+import '../../providers/savings_provider.dart';
+import '../../providers/budgets_provider.dart';
+import '../../providers/subscriptions_provider.dart';
+import '../../providers/notes_provider.dart';
+import '../../providers/loans_provider.dart';
+import '../../providers/categories_provider.dart';
+import '../../providers/split_bill_provider.dart';
+import '../../providers/sync_logs_provider.dart';
 import 'export_data_screen.dart';
 import 'import_data_screen.dart';
+import 'cloud_sync_screen.dart';
 import 'help_center_screen.dart';
 import 'privacy_policy_screen.dart';
 
@@ -30,7 +37,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
-    final themeMode = ref.watch(themeProvider);
     final selectedCurrency = ref.watch(currencyProvider);
     final currentFont = ref.watch(fontProvider);
     final theme = Theme.of(context);
@@ -64,17 +70,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   theme,
                 ),
                 _buildModernSettingsGroup([
-                  _buildModernToggleTile(
-                    icon: Icons.dark_mode_rounded,
-                    title: context.tr('dark_mode'),
-                    subtitle: themeMode == ThemeMode.dark
-                        ? 'OLED Optimized'
-                        : 'Bright Mode',
-                    value: themeMode == ThemeMode.dark,
-                    onChanged: (val) =>
-                        ref.read(themeProvider.notifier).toggleTheme(),
-                    color: AppTheme.primaryColor,
-                  ),
+
                   _buildModernActionTile(
                     icon: Icons.payments_rounded,
                     title: context.tr('currency'),
@@ -127,7 +123,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     color: AppTheme.primaryColor,
                   ),
-
+                  _buildModernActionTile(
+                    icon: Icons.cloud_sync_rounded,
+                    title: 'Cloud Backup',
+                    subtitle: 'Securely sync data to Google Drive',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const CloudSyncScreen(),
+                      ),
+                    ),
+                    color: AppTheme.primaryColor,
+                  ),
                 ], theme),
 
                 const SizedBox(height: 32),
@@ -475,17 +482,42 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           TextButton(
             onPressed: () async {
-              final activeProfileId = ref.read(profileManagerProvider).activeProfileId;
-              final transBox = HiveHelper.getBoxName('transactions', activeProfileId);
-              final accBox = HiveHelper.getBoxName('accounts', activeProfileId);
+              final profiles = ref.read(profileManagerProvider).profiles;
+
+              for (var profile in profiles) {
+                final pId = profile.id;
+                
+                await Hive.deleteBoxFromDisk(HiveHelper.getBoxName('expenses', pId));
+                await Hive.deleteBoxFromDisk(HiveHelper.getBoxName('transactions', pId));
+                await Hive.deleteBoxFromDisk(HiveHelper.getBoxName('accounts', pId));
+                await Hive.deleteBoxFromDisk(HiveHelper.getBoxName('loans', pId));
+                await Hive.deleteBoxFromDisk(HiveHelper.getBoxName('savings_goals', pId));
+                await Hive.deleteBoxFromDisk(HiveHelper.getBoxName('subscriptions', pId));
+                await Hive.deleteBoxFromDisk(HiveHelper.getBoxName('notes', pId));
+                await Hive.deleteBoxFromDisk(HiveHelper.getBoxName('categories', pId));
+                await Hive.deleteBoxFromDisk(HiveHelper.getBoxName('budgets', pId));
+                await Hive.deleteBoxFromDisk(HiveHelper.getBoxName('split_bill_data', pId));
+                
+                // Reopen them immediately so that providers don't crash when invalidated
+                await HiveHelper.openProfileBoxes(pId);
+              }
               
-              if (Hive.isBoxOpen(transBox)) await Hive.box<Transaction>(transBox).clear();
-              if (Hive.isBoxOpen(accBox)) await Hive.box(accBox).clear();
-              if (Hive.isBoxOpen('settings')) await Hive.box('settings').clear();
+              if (Hive.isBoxOpen('sync_logs')) await Hive.box('sync_logs').clear();
+              if (Hive.isBoxOpen('settings')) {
+                await Hive.box('settings').delete('last_backup_cache');
+              }
               
               ref.invalidate(transactionsProvider);
               ref.invalidate(analyticsTransactionsProvider);
               ref.invalidate(accountsProvider);
+              ref.invalidate(savingsGoalsProvider);
+              ref.invalidate(budgetsProvider);
+              ref.invalidate(subscriptionsProvider);
+              ref.invalidate(notesProvider);
+              ref.invalidate(loansProvider);
+              ref.invalidate(categoriesProvider);
+              ref.invalidate(splitBillProvider);
+              ref.invalidate(syncLogsProvider);
               
               if (context.mounted) {
                 Navigator.pop(context);

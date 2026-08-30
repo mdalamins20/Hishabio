@@ -49,11 +49,8 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
         backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 0,
         centerTitle: true,
-        title: Text('LOANS', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: isDark ? Colors.white.withValues(alpha: 0.5) : Colors.black26)),
-        actions: [
-          IconButton(icon: const Icon(Icons.notifications_outlined), color: isDark ? AppTheme.onPrimary : AppTheme.primaryColor, onPressed: () {}),
-          const SizedBox(width: 8),
-        ],
+        title: Text('DEBITS', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: isDark ? Colors.white.withValues(alpha: 0.5) : Colors.black26)),
+
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),

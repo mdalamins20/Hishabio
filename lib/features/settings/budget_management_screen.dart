@@ -85,10 +85,7 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
         elevation: 0,
         centerTitle: true,
         title: Text('BUDGET MANAGEMENT', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),
-        actions: [
-          IconButton(icon: const Icon(Icons.notifications_outlined), color: theme.colorScheme.onSurface, onPressed: () {}),
-          const SizedBox(width: 8),
-        ],
+
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),

@@ -8,7 +8,7 @@ import '../notebook/notebook_screen.dart';
 import '../tools/calculator_screen.dart';
 
 import '../../providers/categories_provider.dart';
-
+import '../../services/auto_sync_service.dart';
 
 class MainLayout extends ConsumerStatefulWidget {
   const MainLayout({super.key});
@@ -39,6 +39,9 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    
+    // Initialize Auto Sync Service
+    ref.watch(autoSyncProvider);
 
     return Scaffold(
       extendBody: true,
@@ -75,11 +78,14 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
                     top: 0,
                     bottom: 0,
                     width: tabWidth,
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primary,
-                        borderRadius: BorderRadius.circular(24),
+                    child: Center(
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary,
+                          shape: BoxShape.circle,
+                        ),
                       ),
                     ),
                   ),

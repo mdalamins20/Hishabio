@@ -221,11 +221,12 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
                   onPressed: () => Navigator.pop(context),
                 ),
                 title: Text(
-                  context.tr('import_data'),
+                  context.tr('import_data').toUpperCase(),
                   style: TextStyle(
-                    color: theme.colorScheme.onSurface, 
-                    fontWeight: FontWeight.bold, 
-                    fontSize: 20
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900, 
+                    letterSpacing: 2,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5)
                   ),
                 ),
               ),

@@ -69,7 +69,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final prefs = await SharedPreferences.getInstance();
     final savedOrder = prefs.getStringList('tools_order');
     final allTools = [
-      ToolItem(id: 'loans', icon: Icons.handshake_rounded, labelKey: 'loans', defaultLabel: 'Loans', color: AppTheme.primaryColor, screen: const LoansScreen()),
+      ToolItem(id: 'loans', icon: Icons.handshake_rounded, labelKey: 'loans', defaultLabel: 'Debits', color: AppTheme.primaryColor, screen: const LoansScreen()),
       ToolItem(id: 'savings', icon: Icons.savings_rounded, labelKey: 'savings', defaultLabel: 'Savings', color: AppTheme.primaryColor, screen: const SavingsGoalsScreen()),
       ToolItem(id: 'subscriptions', icon: Icons.subscriptions_rounded, labelKey: 'subscriptions', defaultLabel: 'Subscriptions', color: AppTheme.primaryColor, screen: const SubscriptionsScreen()),
       ToolItem(id: 'budgets', icon: Icons.pie_chart_rounded, labelKey: 'budgets', defaultLabel: 'Budgets', color: AppTheme.primaryColor, screen: const BudgetManagementScreen()),
@@ -198,7 +198,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 
                 ImageProvider? getImage() {
                   if (activeProfile?.imagePath != null) {
-                    return FileImage(File(activeProfile!.imagePath!));
+                    final file = File(activeProfile!.imagePath!);
+                    if (file.existsSync()) {
+                      return FileImage(file);
+                    }
                   }
                   if (userProfile?['photoUrl'] != null) {
                     return NetworkImage(userProfile!['photoUrl']);

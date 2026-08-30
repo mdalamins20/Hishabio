@@ -128,124 +128,133 @@ class _TransactionReceiptScreenState extends ConsumerState<TransactionReceiptScr
                 key: _globalKey,
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 24),
-                  padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 32),
                   decoration: BoxDecoration(
                     color: theme.cardTheme.color,
-                    borderRadius: BorderRadius.circular(32),
+                    borderRadius: BorderRadius.circular(24),
                     boxShadow: [
                       BoxShadow(
-                        color: theme.colorScheme.shadow.withValues(alpha: 0.1),
-                        blurRadius: 30,
-                        offset: const Offset(0, 15),
+                        color: theme.colorScheme.shadow.withValues(alpha: 0.15),
+                        blurRadius: 40,
+                        offset: const Offset(0, 20),
                       )
                     ],
                   ),
                   child: Column(
                     children: [
-                      // Logo & Status
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                      // Header with Logo
+                      Container(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primaryColor.withValues(alpha: 0.05),
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                        ),
+                        child: Center(
+                          child: Column(
                             children: [
-                              Text('HISHABIO', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppTheme.primaryColor, letterSpacing: 1)),
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: theme.scaffoldBackgroundColor,
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(color: theme.colorScheme.shadow.withValues(alpha: 0.1), blurRadius: 10, offset: const Offset(0, 4))
+                                  ],
+                                ),
+                                child: Image.asset('assets/logo.png', width: 40, height: 40),
+                              ),
+                              const SizedBox(height: 12),
+                              Text('HISHABIO', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: theme.colorScheme.onSurface, letterSpacing: 3)),
                               const SizedBox(height: 4),
-                              Text(DateFormat('MMM dd, yyyy').format(widget.transaction.date), style: const TextStyle(fontSize: 10, color: Colors.grey)),
+                              Text('Digital Receipt', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant, letterSpacing: 1)),
                             ],
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: (isIncome ? Colors.green : Colors.red).withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(100),
-                            ),
-                            child: Text(
-                              isIncome ? 'SUCCESSFUL' : 'PAID',
-                              style: TextStyle(color: isIncome ? Colors.green : Colors.red, fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 0.5),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 40),
-                      
-                      // Amount Section
-                      Text(
-                        isIncome ? 'Received Amount' : 'Total Spent',
-                        style: const TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.w500),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '${widget.currencySymbol}${NumberFormat('#,##0.00').format(widget.transaction.amount)}',
-                        style: TextStyle(
-                          fontSize: 38, 
-                          fontWeight: FontWeight.w900, 
-                          color: theme.colorScheme.onSurface,
-                          letterSpacing: -1,
                         ),
                       ),
-                      const SizedBox(height: 40),
                       
-                      // Detail Rows
-                      _buildDetailRow('Transaction ID', widget.transaction.id.substring(0, 12).toUpperCase(), theme),
-                      _buildDetailRow('Time', DateFormat('hh:mm a').format(widget.transaction.date), theme),
-                      _buildDetailRow('Category', widget.transaction.category, theme),
-                      _buildDetailRow('Account', widget.transaction.account, theme),
-                      if (widget.transaction.note.isNotEmpty)
-                        _buildDetailRow('Reference', widget.transaction.note, theme),
-                      
-                      const SizedBox(height: 40),
-                      
-                      // QR Code Section
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainer,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+                      // Dashed line
+                      Row(
+                        children: List.generate(
+                          30, 
+                          (index) => Expanded(
+                            child: Container(
+                              color: index % 2 == 0 ? Colors.transparent : theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                              height: 2,
+                            ),
+                          )
                         ),
-                        child: Row(
+                      ),
+
+                      // Content Body
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 32),
+                        child: Column(
                           children: [
+                            // Status Chip
                             Container(
-                              width: 80,
-                              height: 80,
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                               decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(12),
+                                color: (isIncome ? Colors.green : Colors.red).withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(100),
                               ),
-                              child: Center(
-                                child: Icon(Icons.qr_code_2_rounded, size: 60, color: const Color(0xFF0F172A)),
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Text('SCAN FOR DETAILS', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.grey)),
-                                  const SizedBox(height: 4),
+                                  Icon(isIncome ? Icons.check_circle_rounded : Icons.check_circle_rounded, color: isIncome ? Colors.green : Colors.red, size: 14),
+                                  const SizedBox(width: 6),
                                   Text(
-                                    'Verified by Hishabio Security',
-                                    style: TextStyle(fontSize: 9, color: Colors.grey[400]),
+                                    isIncome ? 'SUCCESSFUL' : 'PAID',
+                                    style: TextStyle(color: isIncome ? Colors.green : Colors.red, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1),
                                   ),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    children: List.generate(15, (index) => Container(
-                                      width: 4,
-                                      height: 2,
-                                      margin: const EdgeInsets.symmetric(horizontal: 1),
-                                      color: AppTheme.primaryColor.withValues(alpha: 0.3),
-                                    )),
-                                  )
                                 ],
                               ),
                             ),
+                            const SizedBox(height: 32),
+                            
+                            // Amount Section
+                            Text(
+                              isIncome ? 'Amount Received' : 'Total Payment',
+                              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600, letterSpacing: 0.5),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '${widget.currencySymbol}${NumberFormat('#,##0.00').format(widget.transaction.amount)}',
+                              style: TextStyle(
+                                fontSize: 42, 
+                                fontWeight: FontWeight.w900, 
+                                color: theme.colorScheme.onSurface,
+                                letterSpacing: -1.5,
+                              ),
+                            ),
+                            const SizedBox(height: 40),
+                            
+                            // Detail Rows
+                            _buildDetailRow('Transaction ID', widget.transaction.id.substring(0, 10).toUpperCase(), theme),
+                            _buildDetailRow('Date', DateFormat('MMM dd, yyyy').format(widget.transaction.date), theme),
+                            _buildDetailRow('Time', DateFormat('hh:mm a').format(widget.transaction.date), theme),
+                            _buildDetailRow('Category', widget.transaction.category, theme),
+                            _buildDetailRow('Account', widget.transaction.account, theme),
+                            if (widget.transaction.note.isNotEmpty)
+                              _buildDetailRow('Reference', widget.transaction.note, theme),
                           ],
                         ),
                       ),
                       
-                      const SizedBox(height: 40),
-                      Text('www.hishabio.app', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primaryColor.withValues(alpha: 0.5))),
+                      // Footer
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primaryColor.withValues(alpha: 0.05),
+                          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
+                        ),
+                        child: Column(
+                          children: [
+                            Text('Thank you for using Hishabio!', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.primaryColor)),
+                            const SizedBox(height: 4),
+                            Text('Securely generated on ${DateFormat('MMM dd, yyyy').format(DateTime.now())}', style: const TextStyle(fontSize: 9, color: Colors.grey)),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),

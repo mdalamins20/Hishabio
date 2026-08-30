@@ -182,8 +182,8 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
                             CircleAvatar(
                               radius: 28,
                               backgroundColor: isDark ? Colors.grey[800] : Colors.blue[100],
-                              backgroundImage: selectedImagePath != null ? FileImage(File(selectedImagePath!)) : null,
-                              child: selectedImagePath == null
+                              backgroundImage: (selectedImagePath != null && File(selectedImagePath!).existsSync()) ? FileImage(File(selectedImagePath!)) : null,
+                              child: (selectedImagePath == null || !File(selectedImagePath!).existsSync())
                                   ? Icon(selectedIcon, color: AppTheme.primaryColor)
                                   : null,
                             ),
@@ -458,7 +458,7 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                profile.imagePath != null
+                (profile.imagePath != null && File(profile.imagePath!).existsSync())
                     ? CircleAvatar(
                         radius: 24,
                         backgroundImage: FileImage(File(profile.imagePath!)),

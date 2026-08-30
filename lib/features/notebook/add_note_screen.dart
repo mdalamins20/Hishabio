@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:intl/intl.dart';
+import 'dart:convert';
+import 'package:flutter_quill/flutter_quill.dart' as quill;
 import '../../models/note_model.dart';
 import '../../providers/notes_provider.dart';
 import '../../core/theme/app_theme.dart';
@@ -18,13 +20,14 @@ class AddNoteScreen extends ConsumerStatefulWidget {
 
 class _AddNoteScreenState extends ConsumerState<AddNoteScreen> {
   late TextEditingController _titleController;
-  late TextEditingController _contentController;
+  late quill.QuillController _quillController;
   late String _selectedColor;
   late DateTime _lastModified;
   late bool _isPinned;
   late String? _selectedFontFamily;
+  final FocusNode _editorFocusNode = FocusNode();
+  final ScrollController _editorScrollController = ScrollController();
 
-  final UndoHistoryController _undoController = UndoHistoryController();
 
   int _wordCount = 0;
   int _charCount = 0;
@@ -47,20 +50,42 @@ class _AddNoteScreenState extends ConsumerState<AddNoteScreen> {
   void initState() {
     super.initState();
     _titleController = TextEditingController(text: widget.existingNote?.title ?? '');
-    _contentController = TextEditingController(text: widget.existingNote?.content ?? '');
+    
+    final existingContent = widget.existingNote?.content ?? '';
+    quill.Document document;
+    if (existingContent.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(existingContent);
+        if (decoded is List) {
+          document = quill.Document.fromJson(decoded);
+        } else {
+          document = quill.Document()..insert(0, existingContent);
+        }
+      } catch (e) {
+        document = quill.Document()..insert(0, existingContent);
+      }
+    } else {
+      document = quill.Document();
+    }
+    
+    _quillController = quill.QuillController(
+      document: document,
+      selection: const TextSelection.collapsed(offset: 0),
+    );
+
     _selectedColor = widget.existingNote?.colorHex ?? '#FFFFFF';
     _lastModified = widget.existingNote?.dateModified ?? DateTime.now();
     _isPinned = widget.existingNote?.isPinned ?? false;
     _selectedFontFamily = widget.existingNote?.fontFamily;
 
-    _contentController.addListener(_updateCounts);
+    _quillController.addListener(_updateCounts);
     _updateCounts();
   }
 
   void _updateCounts() {
-    final text = _contentController.text;
+    final text = _quillController.document.toPlainText();
     setState(() {
-      _charCount = text.length;
+      _charCount = text.trim().length;
       _wordCount = text.trim().isEmpty ? 0 : text.trim().split(RegExp(r'\s+')).length;
     });
   }
@@ -68,16 +93,18 @@ class _AddNoteScreenState extends ConsumerState<AddNoteScreen> {
   @override
   void dispose() {
     _titleController.dispose();
-    _contentController.dispose();
-    _undoController.dispose();
+    _quillController.dispose();
+    _editorFocusNode.dispose();
+    _editorScrollController.dispose();
     super.dispose();
   }
 
   void _saveNote() {
     final title = _titleController.text.trim();
-    final content = _contentController.text.trim();
+    final plainText = _quillController.document.toPlainText().trim();
+    final content = jsonEncode(_quillController.document.toDelta().toJson());
 
-    if (title.isEmpty && content.isEmpty) {
+    if (title.isEmpty && plainText.isEmpty) {
       Navigator.pop(context);
       return;
     }
@@ -256,19 +283,7 @@ class _AddNoteScreenState extends ConsumerState<AddNoteScreen> {
     );
   }
 
-  void _insertText(String textToInsert) {
-    final int cursorPos = _contentController.selection.base.offset;
-    if (cursorPos < 0) {
-      _contentController.text += textToInsert;
-    } else {
-      final String text = _contentController.text;
-      final String newText = text.substring(0, cursorPos) + textToInsert + text.substring(cursorPos);
-      _contentController.value = _contentController.value.copyWith(
-        text: newText,
-        selection: TextSelection.collapsed(offset: cursorPos + textToInsert.length),
-      );
-    }
-  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -387,26 +402,23 @@ class _AddNoteScreenState extends ConsumerState<AddNoteScreen> {
                       ),
                       const SizedBox(height: 24),
                       Expanded(
-                        child: TextField(
-                          controller: _contentController,
+                        child: DefaultTextStyle(
                           style: TextStyle(
                             fontFamily: _selectedFontFamily,
                             fontSize: 16,
                             height: 1.6,
                             color: textColor.withValues(alpha: 0.9),
                           ),
-                          decoration: InputDecoration(
-                            hintText: 'Start typing here...',
-                            hintStyle: TextStyle(
-                              fontFamily: _selectedFontFamily,
-                              fontSize: 16,
-                              color: hintColor,
+                          child: quill.QuillEditor.basic(
+                            controller: _quillController,
+                            focusNode: _editorFocusNode,
+                            scrollController: _editorScrollController,
+                            config: const quill.QuillEditorConfig(
+                              expands: true,
+                              placeholder: 'Start typing here...',
+                              padding: EdgeInsets.zero,
                             ),
-                            border: InputBorder.none,
                           ),
-                          maxLines: null,
-                          keyboardType: TextInputType.multiline,
-                          undoController: _undoController,
                         ),
                       ),
                     ],
@@ -425,41 +437,33 @@ class _AddNoteScreenState extends ConsumerState<AddNoteScreen> {
                   color: textColor.withValues(alpha: 0.05),
                   border: Border(top: BorderSide(color: textColor.withValues(alpha: 0.1))),
                 ),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: Icon(Icons.check_box_outlined, color: textColor),
-                      tooltip: 'Add Checkbox',
-                      onPressed: () => _insertText('- [ ] '),
+                child: quill.QuillSimpleToolbar(
+                  controller: _quillController,
+                  config: quill.QuillSimpleToolbarConfig(
+                    showFontFamily: false,
+                    showFontSize: false,
+                    showColorButton: false,
+                    showBackgroundColorButton: false,
+                    showClearFormat: true,
+                    showAlignmentButtons: false,
+                    showHeaderStyle: true,
+                    showLink: true,
+                    showQuote: true,
+                    showStrikeThrough: true,
+                    showInlineCode: false,
+                    showListBullets: true,
+                    showListNumbers: true,
+                    showListCheck: true,
+                    showIndent: false,
+                    showSearchButton: false,
+                    showSubscript: false,
+                    showSuperscript: false,
+                    buttonOptions: quill.QuillSimpleToolbarButtonOptions(
+                      linkStyle: quill.QuillToolbarLinkStyleButtonOptions(
+                        linkRegExp: RegExp(r'^.*$'),
+                      ),
                     ),
-                    IconButton(
-                      icon: Icon(Icons.format_list_bulleted_rounded, color: textColor),
-                      tooltip: 'Add Bullet',
-                      onPressed: () => _insertText('• '),
-                    ),
-                    const Spacer(),
-                    IconButton(
-                      icon: Icon(Icons.undo_rounded, color: textColor),
-                      tooltip: 'Undo',
-                      onPressed: () {
-                        if (_undoController.value.canUndo) _undoController.undo();
-                      },
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.redo_rounded, color: textColor),
-                      tooltip: 'Redo',
-                      onPressed: () {
-                        if (_undoController.value.canRedo) _undoController.redo();
-                      },
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.delete_sweep_rounded, color: textColor),
-                      tooltip: 'Clear All',
-                      onPressed: () {
-                        _contentController.clear();
-                      },
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ],

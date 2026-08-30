@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'dart:convert';
+import 'package:flutter_quill/flutter_quill.dart' as quill;
 import 'package:intl/intl.dart';
 import '../../models/note_model.dart';
 import '../../providers/notes_provider.dart';
@@ -14,22 +16,28 @@ class NotebookScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Notebook', style: TextStyle(fontWeight: FontWeight.bold)),
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        elevation: 0,
         centerTitle: true,
+        title: Text('NOTEBOOK', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5))),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8.0),
+            child: IconButton(
+              icon: const Icon(Icons.add, size: 28),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const AddNoteScreen()),
+                );
+              },
+            ),
+          ),
+        ],
       ),
       body: notes.isEmpty
           ? _buildEmptyState(context)
           : _buildNotesGrid(context, notes, ref),
-      floatingActionButton: FloatingActionButton(
-        heroTag: null,
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const AddNoteScreen()),
-          );
-        },
-        child: const Icon(Icons.add),
-      ),
     );
   }
 
@@ -46,7 +54,7 @@ class NotebookScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Tap + to create your first note',
+            'Tap + at the top right to create a note',
             style: TextStyle(fontSize: 14, color: Colors.grey.shade500),
           ),
         ],
@@ -145,7 +153,7 @@ class _NoteCard extends StatelessWidget {
             ],
             Expanded(
               child: Text(
-                note.content,
+                _getPlainText(note.content),
                 style: TextStyle(
                   fontSize: 14,
                   color: textColor.withValues(alpha: 0.9),
@@ -189,5 +197,19 @@ class _NoteCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _getPlainText(String content) {
+    if (content.isEmpty) return '';
+    try {
+      final decoded = jsonDecode(content);
+      if (decoded is List) {
+        final document = quill.Document.fromJson(decoded);
+        return document.toPlainText();
+      }
+      return content;
+    } catch (e) {
+      return content;
+    }
   }
 }

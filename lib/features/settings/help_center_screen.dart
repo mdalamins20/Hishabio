@@ -5,18 +5,18 @@ import '../../core/localization/app_localizations.dart';
 class HelpCenterScreen extends StatelessWidget {
   const HelpCenterScreen({super.key});
 
-  Future<void> _launchEmail(BuildContext context) async {
-    final Uri emailLaunchUri = Uri(
-      scheme: 'mailto',
-      path: 'smartwallet.bd@gmail.com',
-      query: 'subject=Support Request',
-    );
+  Future<void> _launchWhatsApp(BuildContext context) async {
+    const String phoneNumber = '+8801778189644';
+    const String message = 'Hello Hishabio Team, I need some help!';
+    
+    final Uri whatsappUri = Uri.parse('https://wa.me/$phoneNumber?text=${Uri.encodeComponent(message)}');
+    
     try {
-      await launchUrl(emailLaunchUri);
+      await launchUrl(whatsappUri, mode: LaunchMode.externalApplication);
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open email app. Contact: smartwallet.bd@gmail.com')),
+          const SnackBar(content: Text('Could not open WhatsApp. Contact: 01778189644')),
         );
       }
     }
@@ -80,9 +80,17 @@ class HelpCenterScreen extends StatelessWidget {
             _buildHelpTile(
               context,
               Icons.picture_as_pdf_rounded,
-              'Exporting & Importing',
-              'Go to Settings > Export Data to generate professional PDF or CSV reports. You can also securely backup and restore your data using CSV files.',
+              'Exporting & Reports',
+              'Go to Settings > Export Data to generate professional PDF or CSV reports of your transactions.',
               Colors.redAccent,
+              theme,
+            ),
+            _buildHelpTile(
+              context,
+              Icons.cloud_sync_rounded,
+              'Google Drive Sync',
+              'Securely backup all your profiles to your personal Google Drive. Turn on Auto-Sync to keep your data safe seamlessly in the background.',
+              Colors.blueAccent,
               theme,
             ),
             const SizedBox(height: 32),
@@ -90,11 +98,11 @@ class HelpCenterScreen extends StatelessWidget {
             const SizedBox(height: 16),
             _buildContactButton(
               context,
-              Icons.mail_outline_rounded,
-              'Email Support',
-              'smartwallet.bd@gmail.com',
-              Colors.blue,
-              onTap: () => _launchEmail(context),
+              Icons.message_rounded,
+              'WhatsApp Support',
+              '+8801778189644',
+              const Color(0xFF25D366),
+              onTap: () => _launchWhatsApp(context),
             ),
             const SizedBox(height: 40),
           ],
