@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -198,9 +199,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 
                 ImageProvider? getImage() {
                   if (activeProfile?.imagePath != null) {
-                    final file = File(activeProfile!.imagePath!);
-                    if (file.existsSync()) {
-                      return FileImage(file);
+                    final imagePath = activeProfile!.imagePath!;
+                    if (imagePath.startsWith('http')) {
+                      return NetworkImage(imagePath);
+                    }
+                    if (!kIsWeb) {
+                      final file = File(imagePath);
+                      if (file.existsSync()) {
+                        return FileImage(file);
+                      }
                     }
                   }
                   if (userProfile?['photoUrl'] != null) {

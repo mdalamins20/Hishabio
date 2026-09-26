@@ -1,16 +1,64 @@
-# smartwallet
+# Hishabio - Smart Wallet & Expense Tracker
 
-A new Flutter project.
+Hishabio is a comprehensive personal finance and smart wallet mobile application built with Flutter. It helps users manage their income, expenses, budgets, and financial analytics with an intuitive and clean user interface.
 
-## Getting Started
+## 🚀 Features
 
-This project is a starting point for a Flutter application.
+- **Expense & Income Tracking**: Easily record, categorize, and manage daily transactions.
+- **Visual Analytics**: Interactive charts and graphs powered by `fl_chart` to analyze spending habits over time.
+- **Local Storage**: Fast and secure offline-first data persistence using Hive and SharedPreferences.
+- **State Management**: Robust and reactive state management powered by Flutter Riverpod.
+- **Customizable UI**: Styled with Google Fonts, custom SVGs, and modern components for an optimal user experience.
+- **Multi-platform Support**: Runs smoothly on Android, iOS, Windows, macOS, Linux, and Web.
 
-A few resources to get you started if this is your first Flutter project:
+## 🛠️ Tech Stack
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+- **Framework**: [Flutter](https://flutter.dev) (SDK ^3.10.7)
+- **State Management**: [Flutter Riverpod](https://pub.dev/packages/flutter_riverpod)
+- **Local Database**: [Hive](https://pub.dev/packages/hive) / [Hive Flutter](https://pub.dev/packages/hive_flutter)
+- **Charts**: [FL Chart](https://pub.dev/packages/fl_chart)
+- **Localization & Formatting**: [Intl](https://pub.dev/packages/intl)
+- **Typography & Icons**: [Google Fonts](https://pub.dev/packages/google_fonts), FontAwesome, Cupertino Icons
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## 📂 Project Structure
+
+```
+hishabio/
+├── android/          # Android native configuration
+├── ios/              # iOS native configuration
+├── lib/              # Main Flutter source code
+├── assets/           # Images, fonts, and SVGs
+├── test/             # Unit and widget tests
+└── pubspec.yaml      # Dependencies and assets configuration
+```
+
+## ⚙️ Getting Started
+
+### Prerequisites
+
+Make sure you have Flutter installed on your machine. You can verify your setup with:
+```bash
+flutter doctor
+```
+
+### Installation
+
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/your-username/hishabio.git
+   cd hishabio
+   ```
+
+2. **Install dependencies:**
+   ```bash
+   flutter pub get
+   ```
+
+3. **Run the app:**
+   ```bash
+   flutter run
+   ```
+
+## 📄 License
+
+This project is private and confidential.

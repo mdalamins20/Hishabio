@@ -32,7 +32,7 @@ import 'features/dashboard/main_layout.dart';
 import 'features/transactions/add_transaction_screen.dart';
 import 'features/statistics/statistics_screen.dart';
 import 'features/notebook/add_note_screen.dart';
-import 'features/onboarding/onboarding_profile_screen.dart';
+
 import 'features/onboarding/welcome_options_screen.dart';
 
 import 'package:workmanager/workmanager.dart';
@@ -209,15 +209,17 @@ void main() async {
   }
   
   // Initialize Notification Service (with try-catch to prevent hanging)
-  try {
-    await NotificationService.initialize(
-      onForegroundNotificationResponse: onBackgroundNotificationResponse,
-      onBackgroundNotificationResponse: onBackgroundNotificationResponse,
-    );
-    // Show quick entry notification
-    await NotificationService.showQuickEntryNotification();
-  } catch (e) {
-    debugPrint("Notification initialization failed: $e");
+  if (!kIsWeb) {
+    try {
+      await NotificationService.initialize(
+        onForegroundNotificationResponse: onBackgroundNotificationResponse,
+        onBackgroundNotificationResponse: onBackgroundNotificationResponse,
+      );
+      // Show quick entry notification
+      await NotificationService.showQuickEntryNotification();
+    } catch (e) {
+      debugPrint("Notification initialization failed: $e");
+    }
   }
 
   // Initialize SMS Sync (Mobile only)

@@ -45,7 +45,8 @@ class GoogleAuthClient extends http.BaseClient {
 class GoogleDriveService {
   final Ref _ref;
   final GoogleSignIn _googleSignIn = GoogleSignIn(
-    scopes: [drive.DriveApi.driveFileScope],
+    clientId: '647392620447-l7r9fp6698vkeftbf7gf1an5i7dk70mb.apps.googleusercontent.com',
+    scopes: kIsWeb ? [] : [drive.DriveApi.driveFileScope],
   );
 
   GoogleDriveService(this._ref);
@@ -53,6 +54,15 @@ class GoogleDriveService {
   Future<GoogleSignInAccount?> signIn() async {
     try {
       final account = await _googleSignIn.signIn();
+      if (account != null && kIsWeb) {
+        final canAccess = await _googleSignIn.canAccessScopes([drive.DriveApi.driveFileScope]);
+        if (!canAccess) {
+          final granted = await _googleSignIn.requestScopes([drive.DriveApi.driveFileScope]);
+          if (!granted) {
+            return null;
+          }
+        }
+      }
       return account;
     } catch (e) {
       debugPrint('Google Sign-In Error: $e');
@@ -71,6 +81,14 @@ class GoogleDriveService {
   Future<drive.DriveApi?> _getDriveApi() async {
     final account = await currentUser;
     if (account == null) return null;
+
+    if (kIsWeb) {
+      final canAccess = await _googleSignIn.canAccessScopes([drive.DriveApi.driveFileScope]);
+      if (!canAccess) {
+        final granted = await _googleSignIn.requestScopes([drive.DriveApi.driveFileScope]);
+        if (!granted) return null;
+      }
+    }
 
     final authHeaders = await account.authHeaders;
     final client = GoogleAuthClient(authHeaders);

@@ -316,7 +316,7 @@ class _SavingsGoalsScreenState extends ConsumerState<SavingsGoalsScreen> {
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
-                  value: selectedAccountId,
+                  initialValue: selectedAccountId,
                   decoration: const InputDecoration(labelText: 'From Wallet', prefixIcon: Icon(Icons.account_balance_wallet)),
                   items: accounts.map((account) {
                     return DropdownMenuItem(

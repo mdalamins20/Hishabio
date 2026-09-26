@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
@@ -182,8 +183,12 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
                             CircleAvatar(
                               radius: 28,
                               backgroundColor: isDark ? Colors.grey[800] : Colors.blue[100],
-                              backgroundImage: (selectedImagePath != null && File(selectedImagePath!).existsSync()) ? FileImage(File(selectedImagePath!)) : null,
-                              child: (selectedImagePath == null || !File(selectedImagePath!).existsSync())
+                              backgroundImage: (selectedImagePath != null && selectedImagePath!.startsWith('http'))
+                                  ? NetworkImage(selectedImagePath!)
+                                  : (selectedImagePath != null && !kIsWeb && File(selectedImagePath!).existsSync()) 
+                                      ? FileImage(File(selectedImagePath!)) as ImageProvider
+                                      : null,
+                              child: (selectedImagePath == null || (!selectedImagePath!.startsWith('http') && (kIsWeb || !File(selectedImagePath!).existsSync())))
                                   ? Icon(selectedIcon, color: AppTheme.primaryColor)
                                   : null,
                             ),
@@ -458,10 +463,12 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                (profile.imagePath != null && File(profile.imagePath!).existsSync())
+                (profile.imagePath != null && (profile.imagePath!.startsWith('http') || (!kIsWeb && File(profile.imagePath!).existsSync())))
                     ? CircleAvatar(
                         radius: 24,
-                        backgroundImage: FileImage(File(profile.imagePath!)),
+                        backgroundImage: profile.imagePath!.startsWith('http')
+                            ? NetworkImage(profile.imagePath!)
+                            : (!kIsWeb ? FileImage(File(profile.imagePath!)) as ImageProvider : null),
                       )
                     : Container(
                         padding: const EdgeInsets.all(12),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../../providers/profile_manager.dart';
 import '../../services/google_drive_service.dart';
@@ -60,62 +61,81 @@ class _WelcomeOptionsScreenState extends ConsumerState<WelcomeOptionsScreen> {
   Future<void> _handleCloudBackup() async {
     setState(() => _isLoading = true);
     
-    final googleService = ref.read(googleDriveServiceProvider);
-    final account = await googleService.signIn();
-    
-    if (account != null) {
-      // 1. Try to download backup
-      final backupData = await googleService.downloadBackup();
+    try {
+      final googleService = ref.read(googleDriveServiceProvider);
+      final account = await googleService.signIn();
       
-      String? localImagePath;
-      if (account.photoUrl != null) {
-        try {
-          final response = await http.get(Uri.parse(account.photoUrl!));
-          if (response.statusCode == 200) {
-            final directory = await getApplicationDocumentsDirectory();
-            localImagePath = '${directory.path}/profile_${DateTime.now().millisecondsSinceEpoch}.jpg';
-            final file = File(localImagePath);
-            await file.writeAsBytes(response.bodyBytes);
+      if (account != null) {
+        // 1. Try to download backup
+        final backupData = await googleService.downloadBackup();
+        
+        String? localImagePath;
+        if (account.photoUrl != null) {
+          if (kIsWeb) {
+            // On Web, just use the URL directly, because local file system isn't available
+            localImagePath = account.photoUrl;
+          } else {
+            try {
+              final response = await http.get(Uri.parse(account.photoUrl!));
+              if (response.statusCode == 200) {
+                final directory = await getApplicationDocumentsDirectory();
+                localImagePath = '${directory.path}/profile_${DateTime.now().millisecondsSinceEpoch}.jpg';
+                final file = File(localImagePath);
+                await file.writeAsBytes(response.bodyBytes);
+              }
+            } catch (e) {
+              debugPrint('Image download failed: $e');
+            }
           }
-        } catch (e) {
-          debugPrint('Image download failed: $e');
         }
-      }
 
-      if (backupData != null) {
-        // Restore existing backup
-        final success = await googleService.restoreDataFromJson(backupData);
-        if (success && mounted) {
-           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Backup Restored Successfully!')),
-          );
-          
-          // Unconditionally update the restored profile with Google's name and image!
-          final activeProfile = ref.read(profileManagerProvider).activeProfile;
-          if (activeProfile != null) {
-            await ref.read(profileManagerProvider.notifier).editProfile(
-              activeProfile.id,
-              account.displayName ?? activeProfile.name,
-              iconCodePoint: activeProfile.iconCodePoint,
-              imagePath: localImagePath ?? activeProfile.imagePath,
+        if (backupData != null) {
+          // Restore existing backup
+          final success = await googleService.restoreDataFromJson(backupData);
+          if (success && mounted) {
+             ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Backup Restored Successfully!')),
+            );
+            
+            // Unconditionally update the restored profile with Google's name and image!
+            final activeProfile = ref.read(profileManagerProvider).activeProfile;
+            if (activeProfile != null) {
+              await ref.read(profileManagerProvider.notifier).editProfile(
+                activeProfile.id,
+                account.displayName ?? activeProfile.name,
+                iconCodePoint: activeProfile.iconCodePoint,
+                imagePath: localImagePath ?? activeProfile.imagePath,
+              );
+            }
+          } else if (!success && mounted) {
+             ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Failed to restore backup.')),
             );
           }
-        } else if (!success && mounted) {
-           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Failed to restore backup.')),
+        } else {
+          // No backup found. Create a new profile based on Google Account!
+          await ref.read(profileManagerProvider.notifier).addProfile(
+            account.displayName ?? 'My Profile',
+            imagePath: localImagePath,
           );
         }
       } else {
-        // No backup found. Create a new profile based on Google Account!
-        await ref.read(profileManagerProvider.notifier).addProfile(
-          account.displayName ?? 'My Profile',
-          imagePath: localImagePath,
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Google Sign-In failed or was cancelled.')),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e')),
         );
       }
-    }
-    
-    if (mounted) {
-      setState(() => _isLoading = false);
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 

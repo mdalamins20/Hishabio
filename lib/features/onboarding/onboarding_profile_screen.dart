@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -256,10 +257,15 @@ class _OnboardingProfileScreenState extends ConsumerState<OnboardingProfileScree
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(60),
                                 child: _imagePath != null
-                                    ? Image.file(
-                                        File(_imagePath!),
-                                        fit: BoxFit.cover,
-                                      )
+                                    ? (_imagePath!.startsWith('http')
+                                        ? Image.network(
+                                            _imagePath!,
+                                            fit: BoxFit.cover,
+                                          )
+                                        : (!kIsWeb ? Image.file(
+                                            File(_imagePath!),
+                                            fit: BoxFit.cover,
+                                          ) : const SizedBox()))
                                     : Icon(
                                         Icons.person_rounded,
                                         size: 70,
