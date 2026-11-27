@@ -48,9 +48,14 @@ class SplitBillNotifier extends Notifier<SplitBillState> {
 
   @override
   SplitBillState build() {
-    ref.watch(profileManagerProvider);
+    final profileState = ref.watch(profileManagerProvider);
+    final activeProfileName = profileState.activeProfile?.name;
+    final defaultUserName = (activeProfileName != null && activeProfileName.trim().isNotEmpty)
+        ? activeProfileName.trim()
+        : 'Me';
+
     if (!Hive.isBoxOpen(_boxName)) {
-      return SplitBillState(members: [GroupMember(name: 'You', deposit: 0)], expenses: []);
+      return SplitBillState(members: [GroupMember(name: defaultUserName, deposit: 0)], expenses: []);
     }
     
     final membersData = _box.get(membersKey, defaultValue: []);
@@ -60,7 +65,7 @@ class SplitBillNotifier extends Notifier<SplitBillState> {
     final expenses = (expensesData as List).map((e) => TripExpense.fromMap(Map<String, dynamic>.from(e))).toList();
 
     if (members.isEmpty) {
-      members.add(GroupMember(name: 'You', deposit: 0));
+      members.add(GroupMember(name: defaultUserName, deposit: 0));
     }
 
     return SplitBillState(members: members, expenses: expenses);

@@ -92,18 +92,7 @@ class _SavingsGoalsScreenState extends ConsumerState<SavingsGoalsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Saving Insight', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppTheme.primaryColor)),
-                        const SizedBox(height: 8),
-                        RichText(
-                          text: TextSpan(
-                            style: TextStyle(color: isDark ? Colors.white70 : AppTheme.onSurfaceVariant, fontSize: 12, fontFamily: 'Inter'),
-                            children: const [
-                              TextSpan(text: 'By cutting small daily expenses like coffee, you could reach your '),
-                              TextSpan(text: 'New Laptop', style: TextStyle(fontWeight: FontWeight.bold)),
-                              TextSpan(text: ' goal 2 weeks earlier!'),
-                            ],
-                          ),
-                        ),
+                        _buildDynamicInsight(goals, currency.symbol, isDark),
                       ],
                     ),
                   ),
@@ -480,7 +469,133 @@ class _SavingsGoalsScreenState extends ConsumerState<SavingsGoalsScreen> {
     );
   }
 
+  Widget _buildDynamicInsight(List<SavingsGoal> goals, String symbol, bool isDark) {
+    final activeGoals = goals.where((g) => g.currentAmount < g.targetAmount).toList();
+    final completedGoals = goals.where((g) => g.currentAmount >= g.targetAmount).toList();
+
+    Widget content;
+    if (goals.isEmpty) {
+      content = Text(
+        'Set a target amount for your future goals to track your savings progress dynamically.',
+        style: TextStyle(color: isDark ? Colors.white70 : AppTheme.onSurfaceVariant, fontSize: 12, fontFamily: 'Inter'),
+      );
+    } else if (activeGoals.isEmpty) {
+      content = Text(
+        'Congratulations! You have completed all ${completedGoals.length} savings targets. Create a new goal to keep growing.',
+        style: TextStyle(color: isDark ? Colors.white70 : AppTheme.onSurfaceVariant, fontSize: 12, fontFamily: 'Inter'),
+      );
+    } else {
+      activeGoals.sort((a, b) => (a.targetAmount - a.currentAmount).compareTo(b.targetAmount - b.currentAmount));
+      final nearestGoal = activeGoals.first;
+      final double remaining = nearestGoal.targetAmount - nearestGoal.currentAmount;
+      final double percent = (nearestGoal.currentAmount / nearestGoal.targetAmount * 100);
+
+      content = RichText(
+        text: TextSpan(
+          style: TextStyle(color: isDark ? Colors.white70 : AppTheme.onSurfaceVariant, fontSize: 12, fontFamily: 'Inter'),
+          children: [
+            const TextSpan(text: 'You are '),
+            TextSpan(
+              text: '$symbol${NumberFormat('#,##0').format(remaining)} (${percent.toStringAsFixed(0)}%)',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const TextSpan(text: ' away from reaching your target for '),
+            TextSpan(
+              text: nearestGoal.title,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const TextSpan(text: '! Keep it up!'),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Saving Insight',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppTheme.primaryColor),
+        ),
+        const SizedBox(height: 8),
+        content,
+      ],
+    );
+  }
+
   void _showEditGoalDialog(BuildContext context, WidgetRef ref, SavingsGoal goal, bool isDark) {
-    // Similar to add but pre-filled. Omitted for brevity, logic exists.
+    final titleController = TextEditingController(text: goal.title);
+    final targetController = TextEditingController(
+      text: goal.targetAmount == goal.targetAmount.roundToDouble()
+          ? goal.targetAmount.toInt().toString()
+          : goal.targetAmount.toString(),
+    );
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+        ),
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom, left: 24, right: 24, top: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(width: 40, height: 4, decoration: BoxDecoration(color: isDark ? Colors.white10 : Colors.grey[200], borderRadius: BorderRadius.circular(2))),
+            const SizedBox(height: 24),
+            const Text('EDIT GOAL', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 1)),
+            const SizedBox(height: 24),
+            TextField(
+              controller: titleController,
+              style: TextStyle(color: isDark ? Colors.white : AppTheme.primaryColor),
+              decoration: InputDecoration(
+                labelText: 'Goal Title',
+                filled: true,
+                fillColor: isDark ? AppTheme.darkTheme.cardTheme.color : Colors.white,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: targetController,
+              keyboardType: TextInputType.number,
+              style: TextStyle(color: isDark ? Colors.white : AppTheme.primaryColor),
+              decoration: InputDecoration(
+                labelText: 'Target Amount',
+                filled: true,
+                fillColor: isDark ? AppTheme.darkTheme.cardTheme.color : Colors.white,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton(
+              onPressed: () {
+                final newTitle = titleController.text.trim();
+                final newTarget = double.tryParse(targetController.text.replaceAll(',', ''));
+                if (newTitle.isNotEmpty && newTarget != null && newTarget > 0) {
+                  final updatedGoal = goal.copyWith(
+                    title: newTitle,
+                    targetAmount: newTarget,
+                  );
+                  ref.read(savingsGoalsProvider.notifier).updateGoal(updatedGoal);
+                  Navigator.pop(context);
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 56),
+                backgroundColor: AppTheme.primaryColor,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+              child: const Text('UPDATE GOAL', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            ),
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
   }
 }

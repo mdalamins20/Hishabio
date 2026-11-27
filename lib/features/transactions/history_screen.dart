@@ -5,9 +5,11 @@ import 'package:intl/intl.dart';
 import '../../providers/transactions_provider.dart';
 import '../../providers/categories_provider.dart';
 import '../../models/transaction.dart';
+import '../../models/category_model.dart';
 import '../../providers/settings_provider.dart';
 
 import 'transaction_receipt_screen.dart';
+import 'add_transaction_screen.dart';
 
 
 class HistoryScreen extends ConsumerStatefulWidget {
@@ -19,11 +21,15 @@ class HistoryScreen extends ConsumerStatefulWidget {
 
 enum TransactionFilter { all, income, expense }
 enum TransactionSort { dateDesc, dateAsc, amountDesc, amountAsc }
+enum DateRangeFilter { all, today, thisWeek, thisMonth, custom }
 
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   String _searchQuery = "";
   TransactionFilter _currentFilter = TransactionFilter.all;
   TransactionSort _currentSort = TransactionSort.dateDesc;
+  String? _selectedCategory;
+  DateRangeFilter _dateRangeFilter = DateRangeFilter.all;
+  DateTimeRange? _customDateRange;
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +54,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               .where((t) => t.title.toLowerCase().contains(_searchQuery.toLowerCase()))
               .toList();
 
+          // Filter by transaction type
           if (_currentFilter != TransactionFilter.all) {
             filteredItems = filteredItems.where((t) {
               if (_currentFilter == TransactionFilter.income) return t.type == TransactionType.income;
@@ -56,6 +63,35 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             }).toList();
           }
 
+          // Filter by category
+          if (_selectedCategory != null) {
+            filteredItems = filteredItems.where((t) =>
+              t.category.toLowerCase() == _selectedCategory!.toLowerCase()
+            ).toList();
+          }
+
+          // Filter by date range
+          final now = DateTime.now();
+          if (_dateRangeFilter == DateRangeFilter.today) {
+            final start = DateTime(now.year, now.month, now.day);
+            final end = DateTime(now.year, now.month, now.day, 23, 59, 59);
+            filteredItems = filteredItems.where((t) => !t.date.isBefore(start) && !t.date.isAfter(end)).toList();
+          } else if (_dateRangeFilter == DateRangeFilter.thisWeek) {
+            final startOfWeek = now.subtract(Duration(days: now.weekday - 1));
+            final start = DateTime(startOfWeek.year, startOfWeek.month, startOfWeek.day);
+            final end = DateTime(now.year, now.month, now.day, 23, 59, 59);
+            filteredItems = filteredItems.where((t) => !t.date.isBefore(start) && !t.date.isAfter(end)).toList();
+          } else if (_dateRangeFilter == DateRangeFilter.thisMonth) {
+            final start = DateTime(now.year, now.month, 1);
+            final end = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
+            filteredItems = filteredItems.where((t) => !t.date.isBefore(start) && !t.date.isAfter(end)).toList();
+          } else if (_dateRangeFilter == DateRangeFilter.custom && _customDateRange != null) {
+            final start = DateTime(_customDateRange!.start.year, _customDateRange!.start.month, _customDateRange!.start.day);
+            final end = DateTime(_customDateRange!.end.year, _customDateRange!.end.month, _customDateRange!.end.day, 23, 59, 59);
+            filteredItems = filteredItems.where((t) => !t.date.isBefore(start) && !t.date.isAfter(end)).toList();
+          }
+
+          // Sort
           filteredItems.sort((a, b) {
             switch (_currentSort) {
               case TransactionSort.dateDesc:
@@ -69,17 +105,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             }
           });
 
-          // Calculate stats for current month
-          final now = DateTime.now();
+          // Calculate stats for filtered transactions
           double totalSpent = 0;
-          double savedThisMonth = 0;
-          for (var t in transactions) {
-            if (t.date.year == now.year && t.date.month == now.month) {
-              if (t.type == TransactionType.expense) totalSpent += t.amount;
-              if (t.type == TransactionType.income) savedThisMonth += t.amount;
-            }
+          double totalIncome = 0;
+          for (var t in filteredItems) {
+            if (t.type == TransactionType.expense) totalSpent += t.amount;
+            if (t.type == TransactionType.income) totalIncome += t.amount;
           }
-          savedThisMonth -= totalSpent;
+          final netBalance = totalIncome - totalSpent;
 
           // Group by date
           final grouped = <String, List<Transaction>>{};
@@ -105,13 +138,19 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               if (index == 0) {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 24),
-                  child: _buildSearchFilterBar(theme),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildSearchFilterBar(theme, categories),
+                      _buildActiveFiltersChips(theme),
+                    ],
+                  ),
                 );
               }
               if (index == 1) {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 32),
-                  child: _buildStatsGrid(totalSpent, savedThisMonth, theme),
+                  child: _buildStatsGrid(totalSpent, netBalance, theme),
                 );
               }
               if (index == 2) {
@@ -141,10 +180,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 
                 final date = DateTime.parse(item);
                 final now = DateTime.now();
+                final today = DateTime(now.year, now.month, now.day);
+                final yesterday = today.subtract(const Duration(days: 1));
+                final itemDate = DateTime(date.year, date.month, date.day);
+
                 String groupTitle;
-                if (date.year == now.year && date.month == now.month && date.day == now.day) {
+                if (itemDate == today) {
                   groupTitle = 'TODAY';
-                } else if (date.year == now.year && date.month == now.month && date.day == now.day - 1) {
+                } else if (itemDate == yesterday) {
                   groupTitle = 'YESTERDAY';
                 } else {
                   groupTitle = DateFormat('MMM dd, yyyy').format(date).toUpperCase();
@@ -177,7 +220,127 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     );
   }
 
-  Widget _buildSearchFilterBar(ThemeData theme) {
+  Widget _buildActiveFiltersChips(ThemeData theme) {
+    final chips = <Widget>[];
+
+    if (_currentFilter != TransactionFilter.all) {
+      chips.add(
+        _buildActiveFilterChip(
+          label: _currentFilter.name.toUpperCase(),
+          onDeleted: () => setState(() => _currentFilter = TransactionFilter.all),
+          theme: theme,
+        ),
+      );
+    }
+
+    if (_selectedCategory != null) {
+      chips.add(
+        _buildActiveFilterChip(
+          label: _selectedCategory!,
+          onDeleted: () => setState(() => _selectedCategory = null),
+          theme: theme,
+        ),
+      );
+    }
+
+    if (_dateRangeFilter != DateRangeFilter.all) {
+      String dateLabel = '';
+      switch (_dateRangeFilter) {
+        case DateRangeFilter.today: dateLabel = 'Today'; break;
+        case DateRangeFilter.thisWeek: dateLabel = 'This Week'; break;
+        case DateRangeFilter.thisMonth: dateLabel = 'This Month'; break;
+        case DateRangeFilter.custom:
+          if (_customDateRange != null) {
+            dateLabel = '${DateFormat('MMM d').format(_customDateRange!.start)} - ${DateFormat('MMM d').format(_customDateRange!.end)}';
+          } else {
+            dateLabel = 'Custom Range';
+          }
+          break;
+        case DateRangeFilter.all: break;
+      }
+      chips.add(
+        _buildActiveFilterChip(
+          label: dateLabel,
+          onDeleted: () => setState(() {
+            _dateRangeFilter = DateRangeFilter.all;
+            _customDateRange = null;
+          }),
+          theme: theme,
+        ),
+      );
+    }
+
+    if (chips.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            ...chips,
+            const SizedBox(width: 4),
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  _currentFilter = TransactionFilter.all;
+                  _selectedCategory = null;
+                  _dateRangeFilter = DateRangeFilter.all;
+                  _customDateRange = null;
+                  _currentSort = TransactionSort.dateDesc;
+                });
+              },
+              child: Text(
+                'Clear All',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActiveFilterChip({required String label, required VoidCallback onDeleted, required ThemeData theme}) {
+    return Container(
+      margin: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primary.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: theme.colorScheme.primary,
+            ),
+          ),
+          const SizedBox(width: 4),
+          GestureDetector(
+            onTap: onDeleted,
+            child: Icon(Icons.close, size: 14, color: theme.colorScheme.primary),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSearchFilterBar(ThemeData theme, List<CategoryModel> categories) {
+    final bool hasActiveFilter = _currentFilter != TransactionFilter.all ||
+        _selectedCategory != null ||
+        _dateRangeFilter != DateRangeFilter.all ||
+        _currentSort != TransactionSort.dateDesc;
+
     return Row(
       children: [
         Expanded(
@@ -201,7 +364,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         ),
         const SizedBox(width: 12),
         GestureDetector(
-          onTap: () => _showFilterBottomSheet(context, theme),
+          onTap: () => _showFilterBottomSheet(context, theme, categories),
           child: Container(
             width: 56,
             height: 56,
@@ -212,14 +375,39 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 BoxShadow(color: theme.colorScheme.primary.withValues(alpha: 0.3), blurRadius: 8, offset: const Offset(0, 4)),
               ],
             ),
-            child: Icon(Icons.filter_list, color: theme.colorScheme.onPrimary),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(Icons.filter_list, color: theme.colorScheme.onPrimary),
+                if (hasActiveFilter)
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.secondary,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: theme.colorScheme.primary, width: 2),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ],
     );
   }
 
-  void _showFilterBottomSheet(BuildContext context, ThemeData theme) {
+  void _showFilterBottomSheet(BuildContext context, ThemeData theme, List<CategoryModel> categories) {
+    var modalFilter = _currentFilter;
+    var modalSort = _currentSort;
+    var modalSelectedCategory = _selectedCategory;
+    var modalDateRangeFilter = _dateRangeFilter;
+    var modalCustomDateRange = _customDateRange;
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -227,7 +415,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       builder: (context) => StatefulBuilder(
         builder: (context, setModalState) {
           return Container(
-            padding: const EdgeInsets.all(24),
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.85,
+            ),
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
             decoration: BoxDecoration(
               color: theme.cardTheme.color,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
@@ -240,67 +431,186 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text('Filter & Sort', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface)),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.pop(context),
+                    Row(
+                      children: [
+                        TextButton(
+                          onPressed: () {
+                            setModalState(() {
+                              modalFilter = TransactionFilter.all;
+                              modalSort = TransactionSort.dateDesc;
+                              modalSelectedCategory = null;
+                              modalDateRangeFilter = DateRangeFilter.all;
+                              modalCustomDateRange = null;
+                            });
+                          },
+                          child: Text('Reset', style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.bold)),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 24),
-                Text('TRANSACTION TYPE', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurfaceVariant, letterSpacing: 1.2)),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: TransactionFilter.values.map((f) {
-                    final isSelected = _currentFilter == f;
-                    return ChoiceChip(
-                      label: Text(f.name.toUpperCase()),
-                      selected: isSelected,
-                      onSelected: (val) {
-                        setModalState(() => _currentFilter = f);
-                        setState(() => _currentFilter = f);
-                      },
-                    );
-                  }).toList(),
+                const SizedBox(height: 16),
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // 1. Transaction Type
+                        Text('TRANSACTION TYPE', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurfaceVariant, letterSpacing: 1.2)),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: TransactionFilter.values.map((f) {
+                            final isSelected = modalFilter == f;
+                            return ChoiceChip(
+                              label: Text(f.name.toUpperCase()),
+                              selected: isSelected,
+                              onSelected: (val) {
+                                setModalState(() => modalFilter = f);
+                              },
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 24),
+
+                        // 2. Date Range
+                        Text('DATE RANGE', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurfaceVariant, letterSpacing: 1.2)),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            ChoiceChip(
+                              label: const Text('ALL TIME'),
+                              selected: modalDateRangeFilter == DateRangeFilter.all,
+                              onSelected: (val) => setModalState(() => modalDateRangeFilter = DateRangeFilter.all),
+                            ),
+                            ChoiceChip(
+                              label: const Text('TODAY'),
+                              selected: modalDateRangeFilter == DateRangeFilter.today,
+                              onSelected: (val) => setModalState(() => modalDateRangeFilter = DateRangeFilter.today),
+                            ),
+                            ChoiceChip(
+                              label: const Text('THIS WEEK'),
+                              selected: modalDateRangeFilter == DateRangeFilter.thisWeek,
+                              onSelected: (val) => setModalState(() => modalDateRangeFilter = DateRangeFilter.thisWeek),
+                            ),
+                            ChoiceChip(
+                              label: const Text('THIS MONTH'),
+                              selected: modalDateRangeFilter == DateRangeFilter.thisMonth,
+                              onSelected: (val) => setModalState(() => modalDateRangeFilter = DateRangeFilter.thisMonth),
+                            ),
+                            ChoiceChip(
+                              label: Text(modalDateRangeFilter == DateRangeFilter.custom && modalCustomDateRange != null
+                                  ? '${DateFormat('MMM d').format(modalCustomDateRange!.start)} - ${DateFormat('MMM d').format(modalCustomDateRange!.end)}'
+                                  : 'CUSTOM RANGE'),
+                              selected: modalDateRangeFilter == DateRangeFilter.custom,
+                              onSelected: (val) async {
+                                final picked = await showDateRangePicker(
+                                  context: context,
+                                  initialDateRange: modalCustomDateRange ?? DateTimeRange(
+                                    start: DateTime.now().subtract(const Duration(days: 7)),
+                                    end: DateTime.now(),
+                                  ),
+                                  firstDate: DateTime(2000),
+                                  lastDate: DateTime(2100),
+                                );
+                                if (picked != null) {
+                                  setModalState(() {
+                                    modalDateRangeFilter = DateRangeFilter.custom;
+                                    modalCustomDateRange = picked;
+                                  });
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 24),
+
+                        // 3. Category Filter
+                        Text('CATEGORY', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurfaceVariant, letterSpacing: 1.2)),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            ChoiceChip(
+                              label: const Text('ALL CATEGORIES'),
+                              selected: modalSelectedCategory == null,
+                              onSelected: (val) => setModalState(() => modalSelectedCategory = null),
+                            ),
+                            ...categories.map((c) {
+                              final isSelected = modalSelectedCategory?.toLowerCase() == c.name.toLowerCase();
+                              return ChoiceChip(
+                                label: Text(c.name),
+                                selected: isSelected,
+                                onSelected: (val) {
+                                  setModalState(() {
+                                    modalSelectedCategory = val ? c.name : null;
+                                  });
+                                },
+                              );
+                            }),
+                          ],
+                        ),
+                        const SizedBox(height: 24),
+
+                        // 4. Sort By
+                        Text('SORT BY', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurfaceVariant, letterSpacing: 1.2)),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: TransactionSort.values.map((s) {
+                            final isSelected = modalSort == s;
+                            String label = '';
+                            switch (s) {
+                              case TransactionSort.dateDesc: label = 'NEWEST FIRST'; break;
+                              case TransactionSort.dateAsc: label = 'OLDEST FIRST'; break;
+                              case TransactionSort.amountDesc: label = 'HIGHEST AMOUNT'; break;
+                              case TransactionSort.amountAsc: label = 'LOWEST AMOUNT'; break;
+                            }
+                            return ChoiceChip(
+                              label: Text(label),
+                              selected: isSelected,
+                              onSelected: (val) {
+                                setModalState(() => modalSort = s);
+                              },
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 24),
-                Text('SORT BY', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurfaceVariant, letterSpacing: 1.2)),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: TransactionSort.values.map((s) {
-                    final isSelected = _currentSort == s;
-                    String label = '';
-                    switch (s) {
-                      case TransactionSort.dateDesc: label = 'NEWEST FIRST'; break;
-                      case TransactionSort.dateAsc: label = 'OLDEST FIRST'; break;
-                      case TransactionSort.amountDesc: label = 'HIGHEST AMOUNT'; break;
-                      case TransactionSort.amountAsc: label = 'LOWEST AMOUNT'; break;
-                    }
-                    return ChoiceChip(
-                      label: Text(label),
-                      selected: isSelected,
-                      onSelected: (val) {
-                        setModalState(() => _currentSort = s);
-                        setState(() => _currentSort = s);
-                      },
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 40),
+                const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: () {
+                      setState(() {
+                        _currentFilter = modalFilter;
+                        _currentSort = modalSort;
+                        _selectedCategory = modalSelectedCategory;
+                        _dateRangeFilter = modalDateRangeFilter;
+                        _customDateRange = modalCustomDateRange;
+                      });
+                      Navigator.pop(context);
+                    },
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       backgroundColor: theme.colorScheme.primary,
                       foregroundColor: theme.colorScheme.onPrimary,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     ),
-                    child: const Text('Apply', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    child: const Text('Apply Filters', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                   ),
                 ),
               ],
@@ -368,7 +678,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'SAVED THIS MONTH',
+                  _dateRangeFilter == DateRangeFilter.thisMonth ? 'SAVED THIS MONTH' : 'NET BALANCE',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -463,7 +773,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           ),
         );
       },
-      onLongPress: () => _showDeleteDialog(t),
+      onLongPress: () => _showTransactionOptions(t),
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),
@@ -476,6 +786,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           ],
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
               width: 48,
@@ -490,6 +801,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 children: [
                   Text(
                     t.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -532,6 +845,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 ],
               ),
             ),
+            const SizedBox(width: 12),
             Text(
               '$sign${ref.watch(currencyProvider).symbol}${NumberFormat('#,##0.00').format(t.amount)}',
               style: TextStyle(
@@ -544,6 +858,65 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  void _showTransactionOptions(Transaction t) {
+    final theme = Theme.of(context);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return Container(
+          decoration: BoxDecoration(
+            color: theme.cardTheme.color,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: Icon(Icons.receipt_long_rounded, color: theme.colorScheme.primary),
+                title: const Text('View Receipt'),
+                onTap: () {
+                  Navigator.pop(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => TransactionReceiptScreen(
+                        transaction: t,
+                        currencySymbol: ref.read(currencyProvider).symbol,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.edit_outlined, color: theme.colorScheme.secondary),
+                title: const Text('Edit Transaction'),
+                onTap: () {
+                  Navigator.pop(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => AddTransactionScreen(existingTransaction: t),
+                    ),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Colors.red),
+                title: const Text('Delete Transaction', style: TextStyle(color: Colors.red)),
+                onTap: () {
+                  Navigator.pop(context);
+                  _showDeleteDialog(t);
+                },
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 

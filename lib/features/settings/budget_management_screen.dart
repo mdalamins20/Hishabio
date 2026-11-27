@@ -236,7 +236,21 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text('Category Budgets', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface)),
-            Text('Manage All', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: theme.colorScheme.primary)),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                '${budgets.length} ${budgets.length == 1 ? 'Budget' : 'Budgets'}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 16),
@@ -261,14 +275,14 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
                 .where((t) => t.category == category.name && t.date.month == budget.month && t.date.year == budget.year && t.type == TransactionType.expense)
                 .fold(0.0, (sum, t) => sum + t.amount);
             
-            return _buildCategoryBudgetCard(budget, category, spent, symbol, theme);
+            return _buildCategoryBudgetCard(context, budget, category, spent, symbol, theme, allCategories);
           },
         ),
       ],
     );
   }
 
-  Widget _buildCategoryBudgetCard(BudgetModel budget, CategoryModel category, double spent, String symbol, ThemeData theme) {
+  Widget _buildCategoryBudgetCard(BuildContext context, BudgetModel budget, CategoryModel category, double spent, String symbol, ThemeData theme, List<CategoryModel> allCategories) {
     final double percent = budget.limitAmount > 0 ? (spent / budget.limitAmount).clamp(0.0, 1.0) : 0;
     final bool isOver = spent > budget.limitAmount;
     final bool isCritical = percent >= 0.9 && !isOver;
@@ -297,6 +311,7 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
     }
 
     return GestureDetector(
+      onTap: () => _showBudgetDialog(context, ref, allCategories.where((c) => !c.isIncome).toList(), theme, existingBudget: budget),
       onLongPress: () => _confirmDelete(context, ref, budget),
       child: Container(
         padding: const EdgeInsets.all(12),
@@ -451,12 +466,22 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
     );
   }
 
-  void _showBudgetDialog(BuildContext context, WidgetRef ref, List<CategoryModel> categories, ThemeData theme) {
+  void _showBudgetDialog(BuildContext context, WidgetRef ref, List<CategoryModel> categories, ThemeData theme, {BudgetModel? existingBudget}) {
     if (categories.isEmpty) return;
 
-    final amountController = TextEditingController();
-    String selectedCategoryId = categories.first.id;
-    DateTime selectedMonth = DateTime.now();
+    final amountController = TextEditingController(
+      text: existingBudget != null
+          ? (existingBudget.limitAmount == existingBudget.limitAmount.roundToDouble()
+              ? existingBudget.limitAmount.toInt().toString()
+              : existingBudget.limitAmount.toString())
+          : '',
+    );
+    String selectedCategoryId = existingBudget != null && categories.any((c) => c.id == existingBudget.categoryId)
+        ? existingBudget.categoryId
+        : categories.first.id;
+    DateTime selectedMonth = existingBudget != null
+        ? DateTime(existingBudget.year, existingBudget.month)
+        : DateTime.now();
 
     showModalBottomSheet(
       context: context,
@@ -474,7 +499,7 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
             children: [
               Container(width: 40, height: 4, decoration: BoxDecoration(color: theme.colorScheme.outlineVariant, borderRadius: BorderRadius.circular(2))),
               const SizedBox(height: 24),
-              const Text('SET NEW BUDGET', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 1)),
+              Text(existingBudget != null ? 'EDIT BUDGET' : 'SET NEW BUDGET', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 1)),
               const SizedBox(height: 24),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -527,7 +552,7 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
                 onPressed: () {
                   if (amountController.text.isNotEmpty) {
                     final budget = BudgetModel(
-                      id: const Uuid().v4(),
+                      id: existingBudget?.id ?? const Uuid().v4(),
                       categoryId: selectedCategoryId,
                       limitAmount: double.parse(amountController.text.replaceAll(',', '')),
                       month: selectedMonth.month,
@@ -543,7 +568,7 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                 ),
-                child: const Text('ACTIVATE BUDGET', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                child: Text(existingBudget != null ? 'UPDATE BUDGET' : 'ACTIVATE BUDGET', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               ),
               const SizedBox(height: 24),
             ],

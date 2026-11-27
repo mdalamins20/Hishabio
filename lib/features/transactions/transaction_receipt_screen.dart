@@ -11,6 +11,7 @@ import 'package:gal/gal.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../models/transaction.dart';
 import '../../core/theme/app_theme.dart';
+import 'add_transaction_screen.dart';
 
 
 class TransactionReceiptScreen extends ConsumerStatefulWidget {
@@ -114,6 +115,23 @@ class _TransactionReceiptScreenState extends ConsumerState<TransactionReceiptScr
           elevation: 0,
           centerTitle: true,
           iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.edit_outlined),
+              tooltip: 'Edit Transaction',
+              onPressed: () {
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => AddTransactionScreen(
+                      existingTransaction: widget.transaction,
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(width: 8),
+          ],
           systemOverlayStyle: SystemUiOverlayStyle(
             statusBarIconBrightness: theme.brightness == Brightness.dark ? Brightness.light : Brightness.dark,
             statusBarBrightness: theme.brightness == Brightness.dark ? Brightness.dark : Brightness.light,
@@ -351,6 +369,7 @@ class _TransactionReceiptScreenState extends ConsumerState<TransactionReceiptScr
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
@@ -359,6 +378,7 @@ class _TransactionReceiptScreenState extends ConsumerState<TransactionReceiptScr
             child: Text(
               value,
               textAlign: TextAlign.end,
+              softWrap: true,
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: theme.colorScheme.onSurface),
             ),
           ),

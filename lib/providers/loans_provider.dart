@@ -13,17 +13,11 @@ class LoansNotifier extends Notifier<List<Loan>> {
   @override
   List<Loan> build() {
     ref.watch(profileManagerProvider);
-    _loadLoans();
-    return state;
-  }
-
-  void _loadLoans() {
     if (Hive.isBoxOpen(_boxName)) {
       final box = Hive.box(_boxName);
-      state = box.values.map((e) => Loan.fromMap(Map<String, dynamic>.from(e))).toList();
-    } else {
-      state = [];
+      return box.values.map((e) => Loan.fromMap(Map<String, dynamic>.from(e))).toList();
     }
+    return [];
   }
 
   Future<void> addLoan(Loan loan) async {

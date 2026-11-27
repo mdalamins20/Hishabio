@@ -54,3 +54,4 @@ GoogleService-Info.plist
 *.jks
 !/android/app/key.properties
 
+*.apk

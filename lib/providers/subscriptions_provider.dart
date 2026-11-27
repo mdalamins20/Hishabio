@@ -57,7 +57,10 @@ class SubscriptionNotifier extends Notifier<List<Subscription>> {
            
            DateTime nextDate;
            if (sub.frequency.toLowerCase() == 'yearly') {
-             nextDate = DateTime(sub.nextRenewal.year + 1, sub.nextRenewal.month, sub.nextRenewal.day);
+             int year = sub.nextRenewal.year + 1;
+             int maxDay = DateTime(year, sub.nextRenewal.month + 1, 0).day;
+             int day = sub.nextRenewal.day > maxDay ? maxDay : sub.nextRenewal.day;
+             nextDate = DateTime(year, sub.nextRenewal.month, day);
            } else {
              int nextMonth = sub.nextRenewal.month + 1;
              int year = sub.nextRenewal.year;
@@ -65,7 +68,9 @@ class SubscriptionNotifier extends Notifier<List<Subscription>> {
                nextMonth = 1;
                year++;
              }
-             nextDate = DateTime(year, nextMonth, sub.nextRenewal.day);
+             int maxDay = DateTime(year, nextMonth + 1, 0).day;
+             int day = sub.nextRenewal.day > maxDay ? maxDay : sub.nextRenewal.day;
+             nextDate = DateTime(year, nextMonth, day);
            }
            
            final updatedSub = Subscription(

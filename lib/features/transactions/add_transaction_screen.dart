@@ -14,7 +14,9 @@ import '../../providers/accounts_provider.dart';
 import '../settings/category_management_screen.dart';
 
 class AddTransactionScreen extends ConsumerStatefulWidget {
-  const AddTransactionScreen({super.key});
+  final model.Transaction? existingTransaction;
+
+  const AddTransactionScreen({super.key, this.existingTransaction});
 
   @override
   ConsumerState<AddTransactionScreen> createState() => _AddTransactionScreenState();
@@ -34,16 +36,39 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_isInitialized) {
-      final args = ModalRoute.of(context)?.settings.arguments;
-      if (args is Map<String, dynamic>) {
-        _type = args['type'] as model.TransactionType? ?? model.TransactionType.expense;
-        final amountArg = args['amount']?.toString() ?? '';
-        if (amountArg.isNotEmpty && amountArg != '0') {
-          _amountController.text = amountArg;
+      if (widget.existingTransaction != null) {
+        final tx = widget.existingTransaction!;
+        _type = tx.type;
+        _amountController.text = tx.amount == tx.amount.roundToDouble()
+            ? tx.amount.toInt().toString()
+            : tx.amount.toString();
+        _noteController.text = tx.note.isNotEmpty ? tx.note : tx.title;
+        _selectedDate = tx.date;
+        _selectedAccountName = tx.account;
+
+        final accounts = ref.read(accountsProvider);
+        final matchAcc = accounts.where((a) => a.name.toLowerCase() == tx.account.toLowerCase());
+        if (matchAcc.isNotEmpty) {
+          _selectedAccountId = matchAcc.first.id;
         }
-        _noteController.text = args['title'] ?? '';
-      } else if (args != null) {
-        _type = args == 'Income' ? model.TransactionType.income : model.TransactionType.expense;
+
+        final categories = ref.read(categoriesProvider);
+        final matchCat = categories.where((c) => c.name.toLowerCase() == tx.category.toLowerCase());
+        if (matchCat.isNotEmpty) {
+          _selectedCategoryId = matchCat.first.id;
+        }
+      } else {
+        final args = ModalRoute.of(context)?.settings.arguments;
+        if (args is Map<String, dynamic>) {
+          _type = args['type'] as model.TransactionType? ?? model.TransactionType.expense;
+          final amountArg = args['amount']?.toString() ?? '';
+          if (amountArg.isNotEmpty && amountArg != '0') {
+            _amountController.text = amountArg;
+          }
+          _noteController.text = args['title'] ?? '';
+        } else if (args != null) {
+          _type = args == 'Income' ? model.TransactionType.income : model.TransactionType.expense;
+        }
       }
       _isInitialized = true;
     }
@@ -69,28 +94,44 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
 
     try {
       final categories = ref.read(categoriesProvider);
-      final selectedCategory = categories.firstWhere((c) => c.id == _selectedCategoryId);
+      final categoryMatches = categories.where((c) => c.id == _selectedCategoryId);
+      final categoryName = categoryMatches.isNotEmpty ? categoryMatches.first.name : 'General';
 
-      final title = _noteController.text.trim().isNotEmpty ? _noteController.text.trim() : selectedCategory.name;
+      final title = _noteController.text.trim().isNotEmpty ? _noteController.text.trim() : categoryName;
 
-      final transaction = model.Transaction(
-        id: const Uuid().v4(),
-        title: title,
-        amount: amount,
-        date: _selectedDate,
-        category: selectedCategory.name,
-        type: _type,
-        note: _noteController.text.trim(),
-        account: _selectedAccountName!,
-      );
-
-
-
-      await ref.read(transactionsProvider.notifier).addTransaction(transaction);
-
-
+      if (widget.existingTransaction != null) {
+        final updatedTx = model.Transaction(
+          id: widget.existingTransaction!.id,
+          title: title,
+          amount: amount,
+          date: _selectedDate,
+          category: categoryName,
+          type: _type,
+          note: _noteController.text.trim(),
+          account: _selectedAccountName!,
+        );
+        await ref.read(transactionsProvider.notifier).updateTransaction(widget.existingTransaction!, updatedTx);
+      } else {
+        final transaction = model.Transaction(
+          id: const Uuid().v4(),
+          title: title,
+          amount: amount,
+          date: _selectedDate,
+          category: categoryName,
+          type: _type,
+          note: _noteController.text.trim(),
+          account: _selectedAccountName!,
+        );
+        await ref.read(transactionsProvider.notifier).addTransaction(transaction);
+      }
 
       if (mounted) {
+        final message = widget.existingTransaction != null
+            ? 'Transaction updated successfully!'
+            : (_type == model.TransactionType.income
+                ? 'Income saved successfully!'
+                : 'Expense saved successfully!');
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Row(
@@ -98,9 +139,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                 const Icon(Icons.check_circle_rounded, color: Colors.white),
                 const SizedBox(width: 12),
                 Text(
-                  _type == model.TransactionType.income
-                      ? 'Income saved successfully!'
-                      : 'Expense saved successfully!',
+                  message,
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
               ],
@@ -147,10 +186,12 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final accounts = ref.watch(accountsProvider);
     if (_selectedAccountId == null && accounts.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        setState(() {
-          _selectedAccountId = accounts.first.id;
-          _selectedAccountName = accounts.first.name;
-        });
+        if (mounted) {
+          setState(() {
+            _selectedAccountId = accounts.first.id;
+            _selectedAccountName = accounts.first.name;
+          });
+        }
       });
     }
 
@@ -167,7 +208,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         ),
         centerTitle: true,
         title: Text(
-          _type == model.TransactionType.income ? 'ADD INCOME' : 'ADD EXPENSE',
+          widget.existingTransaction != null
+              ? (_type == model.TransactionType.income ? 'EDIT INCOME' : 'EDIT EXPENSE')
+              : (_type == model.TransactionType.income ? 'ADD INCOME' : 'ADD EXPENSE'),
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w900,
@@ -362,6 +405,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         ),
                         child: TextField(
                           controller: _noteController,
+                          maxLines: null,
+                          minLines: 1,
+                          keyboardType: TextInputType.multiline,
                           style: TextStyle(color: theme.colorScheme.onSurface),
                           decoration: InputDecoration(
                             hintText: 'Add a note...',

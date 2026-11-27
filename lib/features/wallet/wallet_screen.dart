@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/accounts_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/transactions_provider.dart';
+import '../../models/transaction.dart';
 
 import '../../providers/savings_provider.dart';
 import '../savings/savings_goals_screen.dart';
@@ -62,6 +64,42 @@ class WalletScreen extends ConsumerWidget {
 
   Widget _buildTotalAssetsCard(BuildContext context, WidgetRef ref, double total) {
     final theme = Theme.of(context);
+    final transactions = ref.watch(transactionsProvider);
+    final now = DateTime.now();
+    final thisMonthStart = DateTime(now.year, now.month, 1);
+    final lastMonthStart = DateTime(now.year, now.month - 1, 1);
+    final lastMonthEnd = DateTime(now.year, now.month, 0, 23, 59, 59);
+
+    double thisMonthNet = 0;
+    double lastMonthNet = 0;
+    bool hasLastMonth = false;
+
+    for (final tx in transactions) {
+      if (!tx.date.isBefore(thisMonthStart)) {
+        thisMonthNet += (tx.type == TransactionType.income ? tx.amount : -tx.amount);
+      } else if (!tx.date.isBefore(lastMonthStart) && !tx.date.isAfter(lastMonthEnd)) {
+        hasLastMonth = true;
+        lastMonthNet += (tx.type == TransactionType.income ? tx.amount : -tx.amount);
+      }
+    }
+
+    final isPositive = hasLastMonth ? (thisMonthNet >= lastMonthNet) : (thisMonthNet >= 0);
+    final trendIcon = isPositive ? Icons.trending_up : Icons.trending_down;
+    final trendColor = isPositive ? theme.colorScheme.secondary : Colors.redAccent;
+
+    String trendText;
+    String trendLabel;
+
+    if (hasLastMonth && lastMonthNet.abs() > 0) {
+      final pct = ((thisMonthNet - lastMonthNet) / lastMonthNet.abs()) * 100;
+      trendText = '${pct >= 0 ? '+' : ''}${pct.toStringAsFixed(1)}%';
+      trendLabel = 'from last month';
+    } else {
+      final currency = ref.watch(currencyProvider).symbol;
+      trendText = '${thisMonthNet >= 0 ? '+' : '-'}$currency${NumberFormat('#,##0').format(thisMonthNet.abs())}';
+      trendLabel = 'net this month';
+    }
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(24),
@@ -120,12 +158,12 @@ class WalletScreen extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.trending_up, color: theme.colorScheme.secondary, size: 16),
+                      Icon(trendIcon, color: trendColor, size: 16),
                       const SizedBox(width: 4),
                       Text(
-                        '+2.4%',
+                        trendText,
                         style: TextStyle(
-                          color: theme.colorScheme.secondary,
+                          color: trendColor,
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
                         ),
@@ -134,7 +172,7 @@ class WalletScreen extends ConsumerWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'from last month',
+                    trendLabel,
                     style: TextStyle(
                       color: theme.colorScheme.onPrimaryContainer.withValues(alpha: 0.8),
                       fontSize: 14,
@@ -413,6 +451,25 @@ class WalletScreen extends ConsumerWidget {
     );
   }
 
+  IconData _getAccountIcon(String type) {
+    switch (type.toUpperCase()) {
+      case 'BANK':
+        return Icons.account_balance;
+      case 'MFS / BKASH':
+      case 'BKASH':
+      case 'NAGAD':
+      case 'ROCKET':
+      case 'MFS':
+        return Icons.phone_android;
+      case 'CARD':
+        return Icons.credit_card;
+      case 'CASH':
+        return Icons.payments_outlined;
+      default:
+        return Icons.account_balance_wallet_outlined;
+    }
+  }
+
   Widget _buildAccountsList(BuildContext context, WidgetRef ref, List<Account> accounts) {
     final theme = Theme.of(context);
     return Column(
@@ -422,12 +479,20 @@ class WalletScreen extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text('Accounts', style: theme.textTheme.headlineMedium?.copyWith(color: theme.colorScheme.primary)),
-            Row(
-              children: [
-                Text('See All', style: TextStyle(color: theme.colorScheme.secondary, fontWeight: FontWeight.bold, fontSize: 14)),
-                const SizedBox(width: 4),
-                Icon(Icons.arrow_forward_ios, color: theme.colorScheme.secondary, size: 12),
-              ],
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.secondary.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                '${accounts.length} ${accounts.length == 1 ? 'Wallet' : 'Wallets'}',
+                style: TextStyle(
+                  color: theme.colorScheme.secondary,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
             ),
           ],
         ),
@@ -461,7 +526,7 @@ class WalletScreen extends ConsumerWidget {
                         color: theme.colorScheme.primary.withValues(alpha: 0.1),
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(Icons.account_balance, color: theme.colorScheme.primary),
+                      child: Icon(_getAccountIcon(account.type), color: theme.colorScheme.primary),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -477,7 +542,7 @@ class WalletScreen extends ConsumerWidget {
                             ),
                           ),
                           Text(
-                            'Standard Savings',
+                            account.type.isNotEmpty ? '${account.type} Wallet' : 'Standard Wallet',
                             style: TextStyle(
                               fontSize: 12,
                               color: theme.colorScheme.onSurfaceVariant,
@@ -510,6 +575,26 @@ class WalletScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
+                    PopupMenuButton<String>(
+                      icon: Icon(Icons.more_vert, size: 20, color: theme.colorScheme.onSurfaceVariant),
+                      onSelected: (val) {
+                        if (val == 'edit') {
+                          _showEditAccountDialog(context, ref, account);
+                        } else if (val == 'delete') {
+                          _showDeleteAccountDialog(context, ref, account);
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        const PopupMenuItem(
+                          value: 'edit',
+                          child: Row(children: [Icon(Icons.edit_outlined, size: 18), SizedBox(width: 8), Text('Edit')]),
+                        ),
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Row(children: [Icon(Icons.delete_outline, color: Colors.red, size: 18), SizedBox(width: 8), Text('Delete', style: TextStyle(color: Colors.red))]),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               );
@@ -519,58 +604,209 @@ class WalletScreen extends ConsumerWidget {
     );
   }
 
-  void _showAddAccountDialog(BuildContext context, WidgetRef ref) {
+  void _showEditAccountDialog(BuildContext context, WidgetRef ref, Account account) {
     final theme = Theme.of(context);
-    final nameController = TextEditingController();
+    final nameController = TextEditingController(text: account.name);
+    final balanceController = TextEditingController(text: account.balance.toStringAsFixed(2));
     final formKey = GlobalKey<FormState>();
+    final accountTypes = ['CASH', 'BANK', 'MFS / BKASH', 'CARD', 'OTHER'];
+    String selectedType = accountTypes.contains(account.type.toUpperCase())
+        ? account.type.toUpperCase()
+        : 'CASH';
 
     showDialog(
       context: context,
       builder: (context) {
-        return AlertDialog(
-          backgroundColor: theme.cardTheme.color,
-          title: Text('Add New Account', style: TextStyle(color: theme.colorScheme.primary, fontSize: 20, fontWeight: FontWeight.bold)),
-          content: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: nameController,
-                  decoration: InputDecoration(
-                    labelText: 'Account Name',
-                    // Using theme's input decoration handles colors automatically
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return AlertDialog(
+              backgroundColor: theme.cardTheme.color,
+              title: Text('Edit Account', style: TextStyle(color: theme.colorScheme.primary, fontSize: 20, fontWeight: FontWeight.bold)),
+              content: Form(
+                key: formKey,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextFormField(
+                        controller: nameController,
+                        decoration: const InputDecoration(labelText: 'Account Name'),
+                        validator: (val) => (val == null || val.trim().isEmpty) ? 'Required' : null,
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedType,
+                        decoration: const InputDecoration(labelText: 'Account Type'),
+                        items: accountTypes.map((type) => DropdownMenuItem(value: type, child: Text(type))).toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => selectedType = val);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: balanceController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: InputDecoration(
+                          labelText: 'Current Balance',
+                          prefixText: '${ref.read(currencyProvider).symbol} ',
+                        ),
+                        validator: (val) {
+                          if (val == null || val.trim().isEmpty) return 'Required';
+                          if (double.tryParse(val.replaceAll(',', '')) == null) return 'Invalid number';
+                          return null;
+                        },
+                      ),
+                    ],
                   ),
-                  validator: (val) => (val == null || val.trim().isEmpty) ? 'Required' : null,
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text('Cancel', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    if (formKey.currentState!.validate()) {
+                      final newBalance = double.tryParse(balanceController.text.replaceAll(',', '')) ?? account.balance;
+                      final updated = Account(
+                        id: account.id,
+                        name: nameController.text.trim(),
+                        balance: newBalance,
+                        color: account.color,
+                        type: selectedType,
+                      );
+                      ref.read(accountsProvider.notifier).updateAccount(updated);
+                      Navigator.pop(context);
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: theme.colorScheme.secondary,
+                    foregroundColor: theme.colorScheme.onSecondary,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  child: const Text('Update', style: TextStyle(fontWeight: FontWeight.bold)),
                 ),
               ],
-            ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showDeleteAccountDialog(BuildContext context, WidgetRef ref, Account account) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Account'),
+        content: Text('Are you sure you want to delete "${account.name}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text('Cancel', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                if (formKey.currentState!.validate()) {
-                  ref.read(accountsProvider.notifier).addAccount(
-                    nameController.text.trim(),
-                    0.0,
-                    '#10B981',
-                    'CASH',
-                  );
-                  Navigator.pop(context);
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: theme.colorScheme.secondary,
-                foregroundColor: theme.colorScheme.onSecondary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          TextButton(
+            onPressed: () {
+              ref.read(accountsProvider.notifier).deleteAccount(account.id);
+              Navigator.pop(context);
+            },
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAddAccountDialog(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final nameController = TextEditingController();
+    final balanceController = TextEditingController(text: '0.00');
+    final formKey = GlobalKey<FormState>();
+    final accountTypes = ['CASH', 'BANK', 'MFS / BKASH', 'CARD', 'OTHER'];
+    String selectedType = 'CASH';
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return AlertDialog(
+              backgroundColor: theme.cardTheme.color,
+              title: Text('Add New Account', style: TextStyle(color: theme.colorScheme.primary, fontSize: 20, fontWeight: FontWeight.bold)),
+              content: Form(
+                key: formKey,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextFormField(
+                        controller: nameController,
+                        decoration: const InputDecoration(
+                          labelText: 'Account Name',
+                          hintText: 'e.g. Primary Bank, bKash, Cash',
+                        ),
+                        validator: (val) => (val == null || val.trim().isEmpty) ? 'Required' : null,
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedType,
+                        decoration: const InputDecoration(labelText: 'Account Type'),
+                        items: accountTypes.map((type) => DropdownMenuItem(value: type, child: Text(type))).toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => selectedType = val);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: balanceController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: InputDecoration(
+                          labelText: 'Initial Balance',
+                          prefixText: '${ref.read(currencyProvider).symbol} ',
+                        ),
+                        validator: (val) {
+                          if (val == null || val.trim().isEmpty) return 'Required';
+                          if (double.tryParse(val.replaceAll(',', '')) == null) return 'Invalid number';
+                          return null;
+                        },
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              child: const Text('Save', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ],
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text('Cancel', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    if (formKey.currentState!.validate()) {
+                      final balance = double.tryParse(balanceController.text.replaceAll(',', '')) ?? 0.0;
+                      ref.read(accountsProvider.notifier).addAccount(
+                        nameController.text.trim(),
+                        balance,
+                        '#10B981',
+                        selectedType,
+                      );
+                      Navigator.pop(context);
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: theme.colorScheme.secondary,
+                    foregroundColor: theme.colorScheme.onSecondary,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  child: const Text('Save', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+              ],
+            );
+          },
         );
       },
     );

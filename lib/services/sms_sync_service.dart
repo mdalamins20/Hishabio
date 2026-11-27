@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'dart:io';
+import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'notification_service.dart';
 import '../models/transaction.dart';
@@ -26,10 +27,17 @@ class SMSSyncService {
     ParsedTransaction? tx = _parseMessage(body);
 
     if (tx != null) {
+      final payloadData = jsonEncode({
+        'type': tx.type == TransactionType.income ? 'Income' : 'Expense',
+        'amount': tx.amount,
+        'title': tx.source,
+      });
+
       NotificationService.showNotification(
         id: 888,
         title: "Transaction Detected!",
         body: "Detected ${tx.type == TransactionType.income ? 'Income' : 'Expense'} of ${tx.amount} TK from ${tx.source}. Tap to save.",
+        payload: payloadData,
       );
     }
   }

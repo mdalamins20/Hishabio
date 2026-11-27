@@ -82,6 +82,15 @@ class AccountsNotifier extends Notifier<List<Account>> {
     }
   }
 
+  Future<void> updateAccount(Account updatedAccount) async {
+    final box = Hive.box(_boxName);
+    await box.put(updatedAccount.id, updatedAccount.toMap());
+    state = [
+      for (final acc in state)
+        if (acc.id == updatedAccount.id) updatedAccount else acc
+    ];
+  }
+
   Future<void> deleteAccount(String accountId) async {
     final box = Hive.box(_boxName);
     

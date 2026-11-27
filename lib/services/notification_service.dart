@@ -38,6 +38,7 @@ class NotificationService {
     required int id,
     required String title,
     required String body,
+    String? payload,
   }) async {
     final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
       'smart_alert_channel_v2',
@@ -54,7 +55,7 @@ class NotificationService {
       android: androidDetails,
     );
 
-    await _notificationsPlugin.show(id, title, body, notificationDetails);
+    await _notificationsPlugin.show(id, title, body, notificationDetails, payload: payload);
   }
 
   static Future<void> showAIInsightNotification(String title, String body) async {

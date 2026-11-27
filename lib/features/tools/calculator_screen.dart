@@ -28,6 +28,17 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         }
       } else if (text == '=') {
         _evaluateExpression();
+      } else if (text == '.') {
+        final lastOpIndex = _expression.lastIndexOf(RegExp(r'[+\-×÷%]'));
+        final currentOperand = lastOpIndex == -1
+            ? _expression
+            : _expression.substring(lastOpIndex + 1);
+        if (currentOperand.contains('.')) return;
+        if (currentOperand.isEmpty) {
+          _expression += '0.';
+        } else {
+          _expression += '.';
+        }
       } else {
         // Prevent starting with operators
         if (_expression.isEmpty && _isOperator(text) && text != '-') return;
@@ -59,9 +70,21 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       // ignore: deprecated_member_use
       double eval = exp.evaluate(EvaluationType.REAL, cm);
       
-      String res = eval.toString();
-      if (res.endsWith('.0')) {
-        res = res.substring(0, res.length - 2);
+      if (eval.isInfinite || eval.isNaN) {
+        setState(() {
+          _result = 'Cannot divide by 0';
+        });
+        return;
+      }
+
+      String res;
+      if (eval == eval.roundToDouble()) {
+        res = eval.toInt().toString();
+      } else {
+        res = double.parse(eval.toStringAsPrecision(10)).toString();
+        if (res.endsWith('.0')) {
+          res = res.substring(0, res.length - 2);
+        }
       }
 
       setState(() {

@@ -87,7 +87,7 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
-                    'SMART WALLET',
+                    'HISHABIO',
                     style: pw.TextStyle(
                       fontSize: 24,
                       fontWeight: pw.FontWeight.bold,
@@ -260,7 +260,7 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
               pw.SizedBox(height: 40),
               pw.Center(
                 child: pw.Text(
-                  'Thank you for using Smart Wallet',
+                  'Thank you for using Hishabio',
                   style: pw.TextStyle(color: PdfColors.grey500, fontSize: 10),
                 ),
               ),

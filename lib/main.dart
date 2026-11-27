@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,11 +48,24 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 // Provider to handle initial splash initialization
 final initialSplashProvider = FutureProvider<void>((ref) async {
-  // We can perform other initializations here if needed
+  // Allow a short delay so the splash animation is visible smoothly
+  await Future.delayed(const Duration(milliseconds: 1200));
 });
 
 @pragma('vm:entry-point')
 void onBackgroundNotificationResponse(NotificationResponse response) async {
+  if (response.notificationResponseType == NotificationResponseType.selectedNotification && response.payload != null) {
+    try {
+      final data = jsonDecode(response.payload!);
+      navigatorKey.currentState?.push(
+        MaterialPageRoute(
+          builder: (context) => const AddTransactionScreen(),
+          settings: RouteSettings(arguments: data),
+        ),
+      );
+    } catch (_) {}
+    return;
+  }
   if (response.actionId == 'quick_entry_send' && response.input != null) {
     final FlutterLocalNotificationsPlugin plugin = FlutterLocalNotificationsPlugin();
     
@@ -139,10 +153,10 @@ void callbackDispatcher() {
         onForegroundNotificationResponse: onBackgroundNotificationResponse,
         onBackgroundNotificationResponse: onBackgroundNotificationResponse,
       );
-      return Future.value(true);
+      return true;
     } catch (e) {
       debugPrint("Background Task Failed: $e");
-      return Future.value(false);
+      return false;
     }
   });
 }

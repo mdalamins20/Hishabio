@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -29,16 +30,27 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
       FilePickerResult? result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['csv'],
+        withData: true,
       );
 
-      if (result != null && result.files.single.path != null) {
+      if (result != null && result.files.isNotEmpty) {
         setState(() => _isImporting = true);
         
-        final input = File(result.files.single.path!).openRead();
-        final fields = await input
-            .transform(utf8.decoder)
-            .transform(const CsvDecoder())
-            .toList();
+        List<List<dynamic>> fields;
+        final file = result.files.single;
+
+        if (kIsWeb || file.bytes != null) {
+          final csvString = utf8.decode(file.bytes!);
+          fields = const CsvDecoder().convert(csvString);
+        } else if (file.path != null) {
+          final input = File(file.path!).openRead();
+          fields = await input
+              .transform(utf8.decoder)
+              .transform(const CsvDecoder())
+              .toList();
+        } else {
+          throw Exception("Could not read file data.");
+        }
             
         if (fields.length <= 1) {
           throw Exception("CSV is empty or invalid format.");
@@ -145,13 +157,13 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
     }
   }
 
-  Future<void> _downloadDemoTemplate() async {
+  Future<void> _downloadSampleTemplate() async {
     try {
       final categories = ref.read(categoriesProvider);
       
       String csvContent = "Title,Amount,Date(YYYY-MM-DD),Category,Type,Note,Account\n";
-      csvContent += "Demo Expense,150.0,2026-06-25,Food,EXPENSE,Lunch,Cash\n";
-      csvContent += "Demo Salary,5000.0,2026-06-01,Salary,INCOME,June Salary,Bank\n";
+      csvContent += "Grocery Shopping,150.0,2026-06-25,Food,EXPENSE,Weekly groceries,Cash\n";
+      csvContent += "Monthly Salary,5000.0,2026-06-01,Salary,INCOME,Salary deposit,Bank\n";
       csvContent += "\n\n--- INSTRUCTIONS ---\n";
       csvContent += "DO NOT edit the first row (headers).\n";
       csvContent += "Type must be either: INCOME or EXPENSE\n";
@@ -161,12 +173,12 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
       }
       
       Directory? directory;
-      if (Platform.isAndroid) {
+      if (!kIsWeb && Platform.isAndroid) {
         directory = Directory('/storage/emulated/0/Download');
         if (!await directory.exists()) {
           directory = await getExternalStorageDirectory();
         }
-      } else {
+      } else if (!kIsWeb) {
         directory = await getApplicationDocumentsDirectory();
       }
       
@@ -256,9 +268,9 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
                       const SizedBox(height: 24),
                       Center(
                         child: TextButton.icon(
-                          onPressed: _downloadDemoTemplate,
+                          onPressed: _downloadSampleTemplate,
                           icon: const Icon(Icons.download_rounded),
-                          label: const Text('Download Demo Template'),
+                          label: const Text('Download Sample Template'),
                           style: TextButton.styleFrom(
                             foregroundColor: AppTheme.primaryColor,
                             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),

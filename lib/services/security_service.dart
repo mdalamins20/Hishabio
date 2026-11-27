@@ -22,12 +22,6 @@ class SecurityService {
     }
   }
 
-  static Future<bool> canCheckBiometrics() async {
-    return false;
-  }
 
-  static Future<bool> authenticate() async {
-    return true;
-  }
 }
 

@@ -478,6 +478,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
               boxShadow: isDark ? null : [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10)],
             ),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
                   padding: const EdgeInsets.all(10),
@@ -496,12 +497,18 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(t.title, style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black87, fontSize: 14)),
+                      Text(
+                        t.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black87, fontSize: 14),
+                      ),
                       const SizedBox(height: 4),
                       Text('${DateFormat('MMM d').format(t.date)} • ${t.category}', style: TextStyle(color: Colors.grey[500], fontSize: 12)),
                     ],
                   ),
                 ),
+                const SizedBox(width: 12),
                 Text(
                   '${isIncome ? '+' : '-'}$symbol${NumberFormat('#,###').format(t.amount)}',
                   style: TextStyle(fontWeight: FontWeight.w900, color: isIncome ? Colors.green : Colors.red, fontSize: 14),
@@ -983,7 +990,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
           pw.Divider(thickness: 0.5, color: PdfColors.grey300),
           pw.SizedBox(height: 10),
           pw.Center(
-            child: pw.Text('Thank you for using SmartWallet - Your secure finance partner', style: pw.TextStyle(fontSize: 9, color: PdfColors.grey500, fontStyle: pw.FontStyle.italic)),
+            child: pw.Text('Thank you for using Hishabio - Your secure finance partner', style: pw.TextStyle(fontSize: 9, color: PdfColors.grey500, fontStyle: pw.FontStyle.italic)),
           ),
         ],
       ),

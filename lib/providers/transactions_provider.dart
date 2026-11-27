@@ -139,6 +139,48 @@ class TransactionsNotifier extends Notifier<List<Transaction>> {
 
     return balanceAdjusted;
   }
+
+  Future<void> updateTransaction(Transaction oldTx, Transaction newTx) async {
+    final box = Hive.box<Transaction>(_boxName);
+
+    // 1. Revert old transaction balance impact
+    final accounts = ref.read(accountsProvider);
+    Account? oldAccount;
+    try {
+      oldAccount = accounts.firstWhere(
+        (a) => a.name.trim().toLowerCase() == oldTx.account.trim().toLowerCase(),
+      );
+    } catch (_) {}
+
+    if (oldAccount != null) {
+      final double revertedBalance = oldTx.type == TransactionType.income
+          ? oldAccount.balance - oldTx.amount
+          : oldAccount.balance + oldTx.amount;
+      await ref.read(accountsProvider.notifier).updateBalance(oldAccount.id, revertedBalance);
+    }
+
+    // 2. Apply new transaction balance impact
+    final updatedAccounts = ref.read(accountsProvider);
+    Account? newAccount;
+    try {
+      newAccount = updatedAccounts.firstWhere(
+        (a) => a.name.trim().toLowerCase() == newTx.account.trim().toLowerCase(),
+      );
+    } catch (_) {}
+
+    if (newAccount != null) {
+      final double newBalance = newTx.type == TransactionType.income
+          ? newAccount.balance + newTx.amount
+          : newAccount.balance - newTx.amount;
+      await ref.read(accountsProvider.notifier).updateBalance(newAccount.id, newBalance);
+    }
+
+    // 3. Update transaction record
+    await box.put(newTx.id, newTx);
+    state = box.values.toList()..sort((a, b) => b.date.compareTo(a.date));
+
+    ref.invalidate(analyticsTransactionsProvider);
+  }
 }
 
 final transactionsProvider = NotifierProvider<TransactionsNotifier, List<Transaction>>(() {

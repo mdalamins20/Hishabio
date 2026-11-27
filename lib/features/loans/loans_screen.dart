@@ -36,12 +36,8 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
 
     final activeLoans = _selectedTabIndex == 0 ? lentLoans : borrowedLoans;
     
-    double progress = 0;
-    if (loans.isNotEmpty) {
-      // Just a mock progress logic: completed loans vs total loans
-      // Or we can use total financial balance vs some goal
-      progress = 0.72; // matching HTML
-    }
+    final paidCount = loans.where((l) => l.isPaid).length;
+    final double progress = loans.isNotEmpty ? (paidCount / loans.length).clamp(0.0, 1.0) : 0.0;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -141,13 +137,13 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('MONTHLY PROGRESS', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant, letterSpacing: 0.5)),
+                        Text('SETTLED DEBTS', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant, letterSpacing: 0.5)),
                         const SizedBox(height: 12),
                         Row(
                           children: [
                             Text('${(progress * 100).toStringAsFixed(0)}%', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppTheme.primaryColor)),
                             const SizedBox(width: 4),
-                            Expanded(child: Text('of goals met', style: TextStyle(fontSize: 10, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant), maxLines: 2)),
+                            Expanded(child: Text(loans.isEmpty ? 'no debts' : 'cleared ($paidCount/${loans.length})', style: TextStyle(fontSize: 10, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant), maxLines: 2)),
                           ],
                         ),
                         const SizedBox(height: 8),
