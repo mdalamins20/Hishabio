@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'services/app_logger.dart';
 import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -162,13 +164,22 @@ void callbackDispatcher() {
 }
 // Main application entry point
 void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+    await AppLogger.initialize();
 
+    FlutterError.onError = (FlutterErrorDetails details) {
+      FlutterError.presentError(details);
+      AppLogger.logFlutterError(details);
+    };
 
+    PlatformDispatcher.instance.onError = (error, stack) {
+      AppLogger.logCrash(error, stack, context: 'PlatformDispatcher Uncaught Error');
+      return true;
+    };
 
-  // Initialize Hive
-  await Hive.initFlutter();
+    // Initialize Hive
+    await Hive.initFlutter();
   
   // Register Adapters
   if (!Hive.isAdapterRegistered(0)) Hive.registerAdapter(ExpenseModelAdapter());
@@ -250,7 +261,15 @@ void main() async {
     }
   }
   
-  runApp(const ProviderScope(child: HishabioApp()));
+    runApp(
+      ProviderScope(
+        observers: [AppProviderObserver()],
+        child: const HishabioApp(),
+      ),
+    );
+  }, (error, stack) {
+    AppLogger.logCrash(error, stack, context: 'runZonedGuarded Uncaught Zone Error');
+  });
 }
 
 class HishabioApp extends ConsumerStatefulWidget {
@@ -374,6 +393,12 @@ class _HishabioAppState extends ConsumerState<HishabioApp> with WidgetsBindingOb
 
     return MaterialApp(
       navigatorKey: navigatorKey,
+      navigatorObservers: [
+        AppNavigatorObserver(),
+      ],
+      builder: (context, child) {
+        return AppTouchTracker(child: child ?? const SizedBox());
+      },
       title: 'Hishabio',
       debugShowCheckedModeBanner: false,
       theme: _buildTheme(context, Brightness.light, locale, fontFamily),

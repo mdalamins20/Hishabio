@@ -78,6 +78,13 @@ class _CloudSyncScreenState extends ConsumerState<CloudSyncScreen> {
     final account = await service.signIn();
     if (account != null) {
       await _updateProfilePictureIfNeeded(account);
+    } else if (mounted && service.lastError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(service.lastError!),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
     setState(() {
       _account = account;

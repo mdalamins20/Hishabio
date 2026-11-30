@@ -208,7 +208,7 @@ final transactionsStreamProvider = Provider<AsyncValue<List<Transaction>>>((ref)
 // Filter state using Notifier (modern Riverpod pattern)
 class DashboardFilterNotifier extends Notifier<String> {
   @override
-  String build() => 'Monthly';
+  String build() => 'All';
   void setFilter(String filter) => state = filter;
 }
 final dashboardFilterProvider = NotifierProvider<DashboardFilterNotifier, String>(DashboardFilterNotifier.new);
@@ -255,30 +255,37 @@ final filteredTransactionsProvider = Provider<List<Transaction>>((ref) {
   return filtered..sort((a, b) => b.date.compareTo(a.date));
 });
 
-final analyticsTransactionsProvider = FutureProvider.family<List<Transaction>, String?>((ref, profileId) async {
-  if (profileId == null) {
-    // All Profiles
-    final profileManager = ref.read(profileManagerProvider);
+final analyticsTransactionsProvider = Provider.family<AsyncValue<List<Transaction>>, String?>((ref, profileId) {
+  final activeProfileId = ref.watch(profileManagerProvider).activeProfileId;
+  
+  if (profileId == 'current' || profileId == activeProfileId) {
+    final txs = ref.watch(transactionsProvider);
+    return AsyncValue.data(txs);
+  } else if (profileId == null || profileId == 'all') {
+    final profileManager = ref.watch(profileManagerProvider);
     final allProfiles = profileManager.profiles;
     List<Transaction> allTransactions = [];
     
     for (var p in allProfiles) {
-      await HiveHelper.openProfileBoxes(p.id);
-      final boxName = HiveHelper.getBoxName('transactions', p.id);
-      if (Hive.isBoxOpen(boxName)) {
-        final box = Hive.box<Transaction>(boxName);
-        allTransactions.addAll(box.values);
+      if (p.id == activeProfileId) {
+        allTransactions.addAll(ref.watch(transactionsProvider));
+      } else {
+        final boxName = HiveHelper.getBoxName('transactions', p.id);
+        if (Hive.isBoxOpen(boxName)) {
+          final box = Hive.box<Transaction>(boxName);
+          allTransactions.addAll(box.values);
+        }
       }
     }
-    return allTransactions..sort((a, b) => b.date.compareTo(a.date));
+    allTransactions.sort((a, b) => b.date.compareTo(a.date));
+    return AsyncValue.data(allTransactions);
   } else {
-    // Specific Profile
-    await HiveHelper.openProfileBoxes(profileId);
     final boxName = HiveHelper.getBoxName('transactions', profileId);
     if (Hive.isBoxOpen(boxName)) {
       final box = Hive.box<Transaction>(boxName);
-      return box.values.toList()..sort((a, b) => b.date.compareTo(a.date));
+      final list = box.values.toList()..sort((a, b) => b.date.compareTo(a.date));
+      return AsyncValue.data(list);
     }
-    return [];
+    return const AsyncValue.data([]);
   }
 });

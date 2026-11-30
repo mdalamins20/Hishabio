@@ -23,7 +23,7 @@ class StatisticsScreen extends ConsumerStatefulWidget {
 }
 
 class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with SingleTickerProviderStateMixin {
-  String _activeRange = 'Month';
+  String _activeRange = 'All';
   int _activeTabIndex = 0; // 0: Overview, 1: Income, 2: Expense, 3: Transactions
   DateTime _selectedMonth = DateTime.now();
   DateTimeRange? _customRange;
@@ -270,7 +270,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
             boxShadow: isDark ? null : [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10)],
           ),
           child: Row(
-            children: ['Week', 'Month', '6M', 'Custom'].map((range) {
+            children: ['All', 'Month', 'Week', '6M', 'Custom'].map((range) {
               final isSelected = _activeRange == range;
               return Expanded(
                 child: GestureDetector(
@@ -856,25 +856,34 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
   }
 
   List<Transaction> _getFilteredTransactions(List<Transaction> all) {
+    if (_activeRange == 'All') return all;
+
     final now = DateTime.now();
-    DateTime start;
-    DateTime end = now;
 
     if (_activeRange == 'Custom' && _customRange != null) {
-        return all.where((t) => t.date.isAfter(_customRange!.start.subtract(const Duration(days: 1))) && t.date.isBefore(_customRange!.end.add(const Duration(days: 1)))).toList();
+      final start = DateTime(_customRange!.start.year, _customRange!.start.month, _customRange!.start.day, 0, 0, 0);
+      final end = DateTime(_customRange!.end.year, _customRange!.end.month, _customRange!.end.day, 23, 59, 59);
+      return all.where((t) => !t.date.isBefore(start) && !t.date.isAfter(end)).toList();
     }
 
-    switch (_activeRange) {
-      case 'Week': start = now.subtract(const Duration(days: 7)); break;
-      case 'Month': 
-        start = DateTime(_selectedMonth.year, _selectedMonth.month, 1);
-        end = DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0);
-        return all.where((t) => t.date.isAfter(start.subtract(const Duration(days: 1))) && t.date.isBefore(end.add(const Duration(days: 1)))).toList();
-      case '6M': start = DateTime(now.year, now.month - 6, now.day); break;
-      case 'All': return all;
-      default: start = DateTime(now.year, now.month - 1, now.day);
+    if (_activeRange == 'Week') {
+      final start = now.subtract(const Duration(days: 7));
+      return all.where((t) => !t.date.isBefore(start)).toList();
     }
-    return all.where((t) => t.date.isAfter(start)).toList();
+
+    if (_activeRange == 'Month') {
+      final start = DateTime(_selectedMonth.year, _selectedMonth.month, 1, 0, 0, 0);
+      final nextMonth = DateTime(_selectedMonth.year, _selectedMonth.month + 1, 1);
+      final end = nextMonth.subtract(const Duration(seconds: 1));
+      return all.where((t) => !t.date.isBefore(start) && !t.date.isAfter(end)).toList();
+    }
+
+    if (_activeRange == '6M') {
+      final start = DateTime(now.year, now.month - 6, now.day, 0, 0, 0);
+      return all.where((t) => !t.date.isBefore(start)).toList();
+    }
+
+    return all;
   }
 
   List<_Point3D> _getLineChartData(List<Transaction> transactions) {

@@ -26,6 +26,7 @@ import 'import_data_screen.dart';
 import 'cloud_sync_screen.dart';
 import 'help_center_screen.dart';
 import 'privacy_policy_screen.dart';
+import 'diagnostic_logs_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -167,6 +168,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ),
                     color: AppTheme.primaryColor,
+                  ),
+                  _buildModernActionTile(
+                    icon: Icons.terminal_rounded,
+                    title: 'Diagnostic Logs',
+                    subtitle: 'View live taps, events & crash reports',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const DiagnosticLogsScreen(),
+                      ),
+                    ),
+                    color: const Color(0xFFF59E0B),
                   ),
                 ], theme),
                 

@@ -3,6 +3,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'google_drive_service.dart';
 import 'package:flutter/foundation.dart';
+import '../providers/settings_provider.dart';
 
 import '../providers/transactions_provider.dart';
 import '../providers/savings_provider.dart';
@@ -86,6 +87,30 @@ class AutoSyncService {
     if (account == null) {
       debugPrint('AutoSync: Google Drive not connected. Sync skipped.');
       _hasPendingSync = false; // Cannot sync if not connected
+      return;
+    }
+
+    // SAFEGUARD 1: Check if auto-backup is enabled
+    final autoBackupEnabled = _ref.read(autoBackupProvider);
+    if (!autoBackupEnabled) {
+      debugPrint('AutoSync: Auto-backup disabled in settings. Sync skipped.');
+      _hasPendingSync = false;
+      return;
+    }
+
+    // SAFEGUARD 2: Check if local database actually has any records before auto-syncing!
+    // Never allow an empty database to automatically trigger cloud backup
+    final txs = _ref.read(transactionsProvider);
+    final savs = _ref.read(savingsGoalsProvider);
+    final buds = _ref.read(budgetsProvider);
+    final subs = _ref.read(subscriptionsProvider);
+    final nots = _ref.read(notesProvider);
+    final lons = _ref.read(loansProvider);
+
+    final totalItems = txs.length + savs.length + buds.length + subs.length + nots.length + lons.length;
+    if (totalItems == 0) {
+      debugPrint('AutoSync SAFEGUARD: Local data is empty (0 user records). Auto-sync blocked to protect cloud backup.');
+      _hasPendingSync = false;
       return;
     }
 

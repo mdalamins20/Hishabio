@@ -119,6 +119,10 @@ class ProfileManagerNotifier extends Notifier<ProfileState> {
     state = ProfileState(profiles: updatedProfiles, activeProfileId: activeId);
   }
 
+  Future<void> reload() async {
+    state = _loadState();
+  }
+
   Future<void> switchProfile(String profileId) async {
     if (state.activeProfileId == profileId) return;
 

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/transactions_provider.dart';
 import '../../providers/categories_provider.dart';
+import '../../models/category_model.dart';
 import '../../models/transaction.dart';
 import '../transactions/add_transaction_screen.dart';
 import '../wallet/wallet_screen.dart';
@@ -157,6 +158,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget build(BuildContext context) {
     final transactionsAsync = ref.watch(transactionsStreamProvider);
     final theme = Theme.of(context);
+    final currency = ref.watch(currencyProvider);
+    final currencySymbol = currency.symbol;
+    final categories = ref.watch(categoriesProvider);
 
     // Watch filtered transactions from provider instead of local logic
     final filtered = ref.watch(filteredTransactionsProvider);
@@ -260,10 +264,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         children: [
           Expanded(
             child: transactionsAsync.when(
-              data: (_) {
+              data: (allTransactions) {
                 double income = 0;
                 double expense = 0;
-                for (var t in filtered) {
+                final displayTxs = filtered.isNotEmpty ? filtered : allTransactions;
+                for (var t in displayTxs) {
                   if (t.type == TransactionType.income) {
                     income += t.amount;
                   } else {
@@ -285,7 +290,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       Builder(
                         builder: (context) {
                           final activeProfileName = ref.watch(profileManagerProvider).activeProfile?.name ?? 'User';
-                          return _buildBalanceCard(totalBalance, income, expense, activeProfileName, theme);
+                          return _buildBalanceCard(totalBalance, income, expense, activeProfileName, theme, currencySymbol);
                         }
                       ),
                       const SizedBox(height: 16),
@@ -293,9 +298,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       const SizedBox(height: 24),
                       _buildToolsGrid(context, theme),
                       const SizedBox(height: 24),
-                      _buildMyWallets(context, theme),
+                      _buildMyWallets(context, theme, currencySymbol),
                       const SizedBox(height: 24),
-                      _buildRecentTransactions(context, filtered, theme),
+                      _buildRecentTransactions(context, allTransactions, theme, currencySymbol, categories),
                       const SizedBox(height: 120),
                     ],
                   ),
@@ -310,7 +315,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildBalanceCard(double balance, double income, double expense, String profileName, ThemeData theme) {
+  Widget _buildBalanceCard(double balance, double income, double expense, String profileName, ThemeData theme, String currencySymbol) {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.symmetric(horizontal: 20),
@@ -344,7 +349,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              '${ref.watch(currencyProvider).symbol}${NumberFormat('#,##0.00').format(balance)}',
+              '$currencySymbol${NumberFormat('#,##0.00').format(balance)}',
               style: TextStyle(
                 color: theme.colorScheme.onPrimaryContainer, 
                 fontSize: 40, 
@@ -376,7 +381,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         children: [
                           const Text('INCOME', style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold)),
                           Text(
-                            '+${ref.watch(currencyProvider).symbol}${NumberFormat('#,##0').format(income)}', 
+                            '+$currencySymbol${NumberFormat('#,##0').format(income)}', 
                             style: const TextStyle(color: AppTheme.secondaryContainer, fontSize: 14, fontWeight: FontWeight.w600, fontFamily: 'Inter'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -406,7 +411,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         children: [
                           const Text('EXPENSE', style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold)),
                           Text(
-                            '-${ref.watch(currencyProvider).symbol}${NumberFormat('#,##0').format(expense)}', 
+                            '-$currencySymbol${NumberFormat('#,##0').format(expense)}', 
                             style: const TextStyle(color: AppTheme.errorContainer, fontSize: 14, fontWeight: FontWeight.w600, fontFamily: 'Inter'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -551,7 +556,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildMyWallets(BuildContext context, ThemeData theme) {
+  Widget _buildMyWallets(BuildContext context, ThemeData theme, String currencySymbol) {
     final accountsAsync = ref.watch(accountsStreamProvider);
 
     return Column(
@@ -614,7 +619,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         Text('Balance', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
                         const SizedBox(height: 4),
                         Text(
-                          '${ref.watch(currencyProvider).symbol}${NumberFormat('#,##0.00').format(account.balance)}',
+                          '$currencySymbol${NumberFormat('#,##0.00').format(account.balance)}',
                           style: TextStyle(fontSize: 18, color: theme.colorScheme.onSurface, fontWeight: FontWeight.bold, fontFamily: 'Inter'),
                         ),
                       ],
@@ -631,7 +636,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildRecentTransactions(BuildContext context, List<Transaction> transactions, ThemeData theme) {
+  Widget _buildRecentTransactions(
+    BuildContext context,
+    List<Transaction> transactions,
+    ThemeData theme,
+    String currencySymbol,
+    List<CategoryModel> categories,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -671,7 +682,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               Color iconColor = theme.colorScheme.primary;
               Color bgColor = theme.colorScheme.primary.withValues(alpha: 0.1);
 
-              final categories = ref.watch(categoriesProvider);
               final categoryModel = categories.where((c) => c.id == t.category || c.name.toLowerCase() == t.category.toLowerCase()).firstOrNull;
 
               if (categoryModel != null) {
@@ -716,7 +726,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     MaterialPageRoute(
                       builder: (context) => TransactionReceiptScreen(
                         transaction: t,
-                        currencySymbol: ref.read(currencyProvider).symbol,
+                        currencySymbol: currencySymbol,
                       ),
                     ),
                   );
@@ -760,7 +770,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       ),
                       const SizedBox(width: 12),
                       Text(
-                        '$sign${ref.watch(currencyProvider).symbol}${NumberFormat('#,##0.00').format(t.amount)}',
+                        '$sign$currencySymbol${NumberFormat('#,##0.00').format(t.amount)}',
                         style: TextStyle(
                           color: amountColor,
                           fontSize: 16,

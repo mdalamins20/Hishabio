@@ -93,11 +93,14 @@ class _WelcomeOptionsScreenState extends ConsumerState<WelcomeOptionsScreen> {
           // Restore existing backup
           final success = await googleService.restoreDataFromJson(backupData);
           if (success && mounted) {
-             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Backup Restored Successfully!')),
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Backup Restored Successfully!'),
+                backgroundColor: Colors.green,
+              ),
             );
             
-            // Unconditionally update the restored profile with Google's name and image!
+            // Update active profile with Google's name and image if available
             final activeProfile = ref.read(profileManagerProvider).activeProfile;
             if (activeProfile != null) {
               await ref.read(profileManagerProvider.notifier).editProfile(
@@ -108,8 +111,11 @@ class _WelcomeOptionsScreenState extends ConsumerState<WelcomeOptionsScreen> {
               );
             }
           } else if (!success && mounted) {
-             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Failed to restore backup.')),
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(googleService.lastError ?? 'Failed to restore backup.'),
+                backgroundColor: Colors.red,
+              ),
             );
           }
         } else {
@@ -118,18 +124,31 @@ class _WelcomeOptionsScreenState extends ConsumerState<WelcomeOptionsScreen> {
             account.displayName ?? 'My Profile',
             imagePath: localImagePath,
           );
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Connected with Google. Created new profile.'),
+              ),
+            );
+          }
         }
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Google Sign-In failed or was cancelled.')),
+            SnackBar(
+              content: Text(googleService.lastError ?? 'Google Sign-In failed or was cancelled.'),
+              backgroundColor: Colors.red,
+            ),
           );
         }
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
+          SnackBar(
+            content: Text('Error: $e'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {

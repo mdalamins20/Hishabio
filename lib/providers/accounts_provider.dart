@@ -46,13 +46,45 @@ class AccountsNotifier extends Notifier<List<Account>> {
   List<Account> build() {
     ref.watch(profileManagerProvider);
             
+    if (!Hive.isBoxOpen(_boxName)) {
+      return [];
+    }
     final box = Hive.box(_boxName);
     final accounts = box.values.map((e) => Account.fromMap(Map<String, dynamic>.from(e))).toList();
     
     if (accounts.isEmpty) {
-      return [];
+      Future.microtask(() => _preseedOrSyncFromTransactions());
     }
     return accounts;
+  }
+
+  Future<void> _preseedOrSyncFromTransactions() async {
+    if (!Hive.isBoxOpen(_boxName)) return;
+    final box = Hive.box(_boxName);
+    if (box.isNotEmpty) return;
+
+    final profileId = ref.read(profileManagerProvider).activeProfileId;
+    final txBoxName = HiveHelper.getBoxName('transactions', profileId);
+    
+    if (Hive.isBoxOpen(txBoxName)) {
+      final txBox = Hive.box<Transaction>(txBoxName);
+      final txList = txBox.values.toList();
+      if (txList.isNotEmpty) {
+        await batchProcessTransactions(txList);
+        return;
+      }
+    }
+
+    // Default "Cash" wallet with 0.0 balance
+    final defaultAccount = Account(
+      id: const Uuid().v4(),
+      name: 'Cash',
+      balance: 0.0,
+      color: '#10B981',
+      type: 'CASH',
+    );
+    await box.put(defaultAccount.id, defaultAccount.toMap());
+    state = [defaultAccount];
   }
 
   Future<void> addAccount(String name, double balance, String color, String type) async {
@@ -114,6 +146,19 @@ class AccountsNotifier extends Notifier<List<Account>> {
       accountNames[lower] = name;
       final change = tx.type == TransactionType.income ? tx.amount : -tx.amount;
       accountBalances[lower] = (accountBalances[lower] ?? 0.0) + change;
+    }
+
+    if (accountBalances.isEmpty && currentAccounts.isEmpty) {
+      final defaultAccount = Account(
+        id: const Uuid().v4(),
+        name: 'Cash',
+        balance: 0.0,
+        color: '#10B981',
+        type: 'CASH',
+      );
+      await box.put(defaultAccount.id, defaultAccount.toMap());
+      state = [defaultAccount];
+      return;
     }
     
     final Map<String, dynamic> boxUpdates = {};
