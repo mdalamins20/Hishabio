@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import '../../services/pdf_service.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/profile_manager.dart';
 import '../../providers/split_bill_provider.dart';
@@ -68,211 +68,21 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
   }
 
   Future<void> _generatePdf(String symbol, SplitBillState state) async {
-    final pdf = pw.Document();
-    final now = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
-
-    // Load Bengali font from PdfGoogleFonts to ensure PDF parser compatibility
-    final font = await PdfGoogleFonts.hindSiliguriRegular();
-    final fontBold = await PdfGoogleFonts.hindSiliguriBold();
-
-    pdf.addPage(
-      pw.Page(
-        pageFormat: PdfPageFormat.a4,
-        theme: pw.ThemeData.withFont(base: font, bold: fontBold),
-        build: (pw.Context context) {
-          return pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  pw.Text(
-                    'HISHABIO',
-                    style: pw.TextStyle(
-                      fontSize: 24,
-                      fontWeight: pw.FontWeight.bold,
-                      color: PdfColors.blue900,
-                      font: fontBold,
-                    ),
-                  ),
-                  pw.Text(
-                    'SETTLEMENT INVOICE',
-                    style: pw.TextStyle(
-                      fontSize: 12,
-                      color: PdfColors.grey700,
-                      font: font,
-                    ),
-                  ),
-                ],
-              ),
-              pw.Divider(thickness: 2, color: PdfColors.blue900),
-              pw.SizedBox(height: 20),
-              pw.Text('Date: $now', style: const pw.TextStyle(fontSize: 10)),
-              pw.SizedBox(height: 30),
-
-              pw.Text(
-                'SUMMARY',
-                style: pw.TextStyle(
-                  fontSize: 14,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-              pw.SizedBox(height: 10),
-              pw.Container(
-                padding: const pw.EdgeInsets.all(10),
-                decoration: pw.BoxDecoration(
-                  color: PdfColors.grey200,
-                  borderRadius: pw.BorderRadius.circular(8),
-                ),
-                child: pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Column(
-                      children: [
-                        pw.Text('Total Collected'),
-                        pw.Text(
-                          '$symbol${NumberFormat('#,##0').format(state.totalCollected)}',
-                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                    pw.Column(
-                      children: [
-                        pw.Text('Total Spent'),
-                        pw.Text(
-                          '$symbol${NumberFormat('#,##0').format(state.totalSpent)}',
-                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                    pw.Column(
-                      children: [
-                        pw.Text('Share/Person'),
-                        pw.Text(
-                          '$symbol${NumberFormat('#,##0').format(state.sharePerPerson)}',
-                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              pw.SizedBox(height: 30),
-
-              pw.Text(
-                'MEMBER BREAKDOWN',
-                style: pw.TextStyle(
-                  fontSize: 14,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-              pw.SizedBox(height: 10),
-              pw.Table(
-                border: pw.TableBorder.all(color: PdfColors.grey400),
-                children: [
-                  pw.TableRow(
-                    decoration: const pw.BoxDecoration(
-                      color: PdfColors.blue100,
-                    ),
-                    children: [
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(5),
-                        child: pw.Text(
-                          'Member Name',
-                          style: pw.TextStyle(
-                            fontWeight: pw.FontWeight.bold,
-                            font: fontBold,
-                          ),
-                        ),
-                      ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(5),
-                        child: pw.Text(
-                          'Deposit',
-                          style: pw.TextStyle(
-                            fontWeight: pw.FontWeight.bold,
-                            font: fontBold,
-                          ),
-                        ),
-                      ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(5),
-                        child: pw.Text(
-                          'Expense Share',
-                          style: pw.TextStyle(
-                            fontWeight: pw.FontWeight.bold,
-                            font: fontBold,
-                          ),
-                        ),
-                      ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(5),
-                        child: pw.Text(
-                          'Net Balance',
-                          style: pw.TextStyle(
-                            fontWeight: pw.FontWeight.bold,
-                            font: fontBold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  ...state.members.map((m) {
-                    final net = m.deposit - state.sharePerPerson;
-                    return pw.TableRow(
-                      children: [
-                        pw.Padding(
-                          padding: const pw.EdgeInsets.all(5),
-                          child: pw.Text(
-                            m.name,
-                            style: pw.TextStyle(font: font),
-                          ),
-                        ),
-                        pw.Padding(
-                          padding: const pw.EdgeInsets.all(5),
-                          child: pw.Text(
-                            '$symbol${m.deposit}',
-                            style: pw.TextStyle(font: font),
-                          ),
-                        ),
-                        pw.Padding(
-                          padding: const pw.EdgeInsets.all(5),
-                          child: pw.Text(
-                            '$symbol${state.sharePerPerson.toStringAsFixed(0)}',
-                            style: pw.TextStyle(font: font),
-                          ),
-                        ),
-                        pw.Padding(
-                          padding: const pw.EdgeInsets.all(5),
-                          child: pw.Text(
-                            '${net >= 0 ? "+" : ""}$symbol${net.toStringAsFixed(0)}',
-                            style: pw.TextStyle(
-                              color: net >= 0 ? PdfColors.green : PdfColors.red,
-                              font: font,
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  }),
-                ],
-              ),
-              pw.SizedBox(height: 40),
-              pw.Center(
-                child: pw.Text(
-                  'Thank you for using Hishabio',
-                  style: pw.TextStyle(color: PdfColors.grey500, fontSize: 10),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-
-    await Printing.layoutPdf(
-      onLayout: (PdfPageFormat format) async => pdf.save(),
-    );
+    try {
+      final pdfBytes = await PdfService.generateSplitBillInvoice(
+        currencySymbol: symbol,
+        state: state,
+      );
+      await Printing.layoutPdf(
+        onLayout: (PdfPageFormat format) async => pdfBytes,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to generate PDF: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
   }
 
   @override
@@ -294,7 +104,7 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           color: theme.colorScheme.onSurface,
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.maybePop(context),
         ),
         centerTitle: true,
         title: Text(
@@ -318,7 +128,7 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
                   ),
                   actions: [
                     TextButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () => Navigator.maybePop(context),
                       child: const Text('Cancel'),
                     ),
                     TextButton(
@@ -506,7 +316,7 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
                 content: Text('Are you sure you want to delete "${e.title}"?'),
                 actions: [
                   TextButton(
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: () => Navigator.maybePop(context),
                     child: const Text('Cancel'),
                   ),
                   TextButton(
@@ -857,7 +667,7 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.maybePop(context),
               child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
             ),
             ElevatedButton(
@@ -998,56 +808,60 @@ class _MemberListItem extends StatelessWidget {
                 context: context,
                 backgroundColor: Colors.transparent,
                 builder: (context) {
-                  return Container(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).cardColor,
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ListTile(
-                          leading: const Icon(Icons.edit, color: Colors.blue),
-                          title: const Text('Edit'),
-                          onTap: () {
-                            Navigator.pop(context);
-                            onEdit();
-                          },
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.delete, color: Colors.red),
-                          title: const Text('Delete', style: TextStyle(color: Colors.red)),
-                          onTap: () {
-                            Navigator.pop(context);
-                            showDialog(
-                              context: context,
-                              builder: (context) => AlertDialog(
-                                title: const Text('Remove Member?'),
-                                content: Text(
-                                  'Are you sure you want to remove ${member.name.isNotEmpty ? member.name : "this member"}?',
-                                ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(context),
-                                    child: const Text('Cancel'),
-                                  ),
-                                  TextButton(
-                                    onPressed: () {
-                                      onDelete();
-                                      Navigator.pop(context);
-                                    },
-                                    child: const Text(
-                                      'Remove',
-                                      style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+                  return Material(
+                    color: Theme.of(context).cardColor,
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                    clipBehavior: Clip.antiAlias,
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ListTile(
+                              leading: const Icon(Icons.edit, color: Colors.blue),
+                              title: const Text('Edit'),
+                              onTap: () {
+                                Navigator.pop(context);
+                                onEdit();
+                              },
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.delete, color: Colors.red),
+                              title: const Text('Delete', style: TextStyle(color: Colors.red)),
+                              onTap: () {
+                                Navigator.pop(context);
+                                showDialog(
+                                  context: context,
+                                  builder: (context) => AlertDialog(
+                                    title: const Text('Remove Member?'),
+                                    content: Text(
+                                      'Are you sure you want to remove ${member.name.isNotEmpty ? member.name : "this member"}?',
                                     ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.maybePop(context),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      TextButton(
+                                        onPressed: () {
+                                          onDelete();
+                                          Navigator.pop(context);
+                                        },
+                                        child: const Text(
+                                          'Remove',
+                                          style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ],
-                              ),
-                            );
-                          },
+                                );
+                              },
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   );
                 },

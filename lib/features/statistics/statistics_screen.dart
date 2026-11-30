@@ -5,8 +5,8 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import 'dart:math' as math;
 import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import '../../services/pdf_service.dart';
 import '../../providers/transactions_provider.dart';
 import '../../models/transaction.dart';
 import '../../core/theme/app_theme.dart';
@@ -148,10 +148,16 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
   Widget _buildFilters(bool isDark, ThemeData theme, List<Transaction> transactions) {
     final profileState = ref.watch(profileManagerProvider);
     final activeProfileId = profileState.activeProfileId;
+    final otherProfiles = {
+      for (final p in profileState.profiles.where((p) => p.id != activeProfileId)) p.id: p,
+    }.values.toList();
+    final validValues = {'current', 'all', ...otherProfiles.map((p) => p.id)};
+    final safeProfileFilter = validValues.contains(_selectedProfileFilter) ? _selectedProfileFilter : 'current';
+
     return _buildDropdownContainer(
       isDark,
       DropdownButton<String>(
-        value: _selectedProfileFilter,
+        value: safeProfileFilter,
         isExpanded: true,
         icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppTheme.primaryColor),
         dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
@@ -165,7 +171,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
             value: 'all',
             child: Text('All Profiles', style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black87)),
           ),
-          ...profileState.profiles.where((p) => p.id != activeProfileId).map((p) {
+          ...otherProfiles.map((p) {
             return DropdownMenuItem(
               value: p.id,
               child: Text(p.name, style: TextStyle(fontWeight: FontWeight.w600, color: isDark ? Colors.white : Colors.black87)),
@@ -194,7 +200,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
   }
 
   Widget _buildQuickInsights(List<Transaction> transactions, String symbol, bool isDark) {
-    final expenses = transactions.where((t) => t.type == TransactionType.expense).toList();
+    final expenses = transactions.where((t) => t.type == TransactionType.expense && !t.isTransfer).toList();
     final totalExpense = expenses.fold(0.0, (s, t) => s + t.amount);
     
     // Calculate days in period
@@ -349,8 +355,9 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
   }
 
   Widget _buildMainStats(List<Transaction> transactions, String symbol, bool isDark) {
-    final totalIncome = transactions.where((t) => t.type == TransactionType.income).fold(0.0, (s, t) => s + t.amount);
-    final totalExpense = transactions.where((t) => t.type == TransactionType.expense).fold(0.0, (s, t) => s + t.amount);
+    final nonTransfer = transactions.where((t) => !t.isTransfer);
+    final totalIncome = nonTransfer.where((t) => t.type == TransactionType.income).fold(0.0, (s, t) => s + t.amount);
+    final totalExpense = nonTransfer.where((t) => t.type == TransactionType.expense).fold(0.0, (s, t) => s + t.amount);
     final savings = totalIncome - totalExpense;
 
     return Container(
@@ -541,7 +548,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
   }
 
   Widget _buildTypeTab(List<Transaction> transactions, TransactionType type, String symbol, bool isDark, ThemeData theme) {
-    final filtered = transactions.where((t) => t.type == type).toList();
+    final filtered = transactions.where((t) => t.type == type && !t.isTransfer).toList();
     final categories = <String, double>{};
     for (var t in filtered) {
       categories[t.category] = (categories[t.category] ?? 0) + t.amount;
@@ -566,8 +573,8 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
   }
 
   Widget _buildBarChart(List<Transaction> transactions, bool isDark) {
-    final income = transactions.where((t) => t.type == TransactionType.income).fold(0.0, (s, t) => s + t.amount);
-    final expense = transactions.where((t) => t.type == TransactionType.expense).fold(0.0, (s, t) => s + t.amount);
+    final income = transactions.where((t) => t.type == TransactionType.income && !t.isTransfer).fold(0.0, (s, t) => s + t.amount);
+    final expense = transactions.where((t) => t.type == TransactionType.expense && !t.isTransfer).fold(0.0, (s, t) => s + t.amount);
     final total = income + expense;
     final symbol = ref.watch(currencyProvider).symbol;
 
@@ -775,7 +782,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
   }
 
   Widget _buildCategoryBreakdown(List<Transaction> transactions, String symbol, bool isDark, ThemeData theme) {
-    final expenses = transactions.where((t) => t.type == TransactionType.expense).toList();
+    final expenses = transactions.where((t) => t.type == TransactionType.expense && !t.isTransfer).toList();
     final categories = <String, double>{};
     for (var t in expenses) {
       categories[t.category] = (categories[t.category] ?? 0) + t.amount;
@@ -895,8 +902,8 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
     final sorted = grouped.keys.toList()..sort();
     return sorted.map((d) {
         final dayTxs = grouped[d]!;
-        final inc = dayTxs.where((t) => t.type == TransactionType.income).fold(0.0, (s, t) => s + t.amount);
-        final exp = dayTxs.where((t) => t.type == TransactionType.expense).fold(0.0, (s, t) => s + t.amount);
+        final inc = dayTxs.where((t) => t.type == TransactionType.income && !t.isTransfer).fold(0.0, (s, t) => s + t.amount);
+        final exp = dayTxs.where((t) => t.type == TransactionType.expense && !t.isTransfer).fold(0.0, (s, t) => s + t.amount);
         return _Point3D(d.toDouble(), inc, exp);
     }).toList();
   }
@@ -906,106 +913,22 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
     final filtered = _getFilteredTransactions(transactions);
     final currency = ref.read(currencyProvider).symbol;
     
-    final totalIncome = filtered.where((t) => t.type == TransactionType.income).fold(0.0, (s, t) => s + t.amount);
-    final totalExpense = filtered.where((t) => t.type == TransactionType.expense).fold(0.0, (s, t) => s + t.amount);
+    final nonTransfer = filtered.where((t) => !t.isTransfer);
+    final totalIncome = nonTransfer.where((t) => t.type == TransactionType.income).fold(0.0, (s, t) => s + t.amount);
+    final totalExpense = nonTransfer.where((t) => t.type == TransactionType.expense).fold(0.0, (s, t) => s + t.amount);
     final netSavings = totalIncome - totalExpense;
 
-    final pdf = pw.Document();
-    
     try {
-      // Load Bengali font from PdfGoogleFonts to ensure PDF parser compatibility
-      final font = await PdfGoogleFonts.hindSiliguriRegular();
-      final boldFont = await PdfGoogleFonts.hindSiliguriBold();
-      pdf.addPage(
-        pw.MultiPage(
-          pageFormat: PdfPageFormat.a4,
-          margin: const pw.EdgeInsets.all(32),
-          theme: pw.ThemeData.withFont(base: font, bold: boldFont),
-          build: (pw.Context context) => [
-            // Header Section
-          pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text('SmartWallet', style: pw.TextStyle(fontSize: 28, fontWeight: pw.FontWeight.bold, color: PdfColor.fromInt(0xFF6366F1))),
-                  pw.Text('Analytics & Transaction Report', style: pw.TextStyle(fontSize: 12, color: PdfColors.grey700)),
-                ],
-              ),
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.end,
-                children: [
-                  pw.Text('Report Date: ${DateFormat('MMM d, yyyy').format(DateTime.now())}', style: const pw.TextStyle(fontSize: 10)),
-                  pw.Text('Range: $_activeRange', style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey600)),
-                ],
-              ),
-            ],
-          ),
-          pw.SizedBox(height: 20),
-          pw.Divider(thickness: 1, color: PdfColors.grey300),
-          pw.SizedBox(height: 24),
+      final pdfBytes = await PdfService.generateAnalyticsReport(
+        transactions: filtered,
+        currencySymbol: currency,
+        rangeLabel: _activeRange,
+        totalIncome: totalIncome,
+        totalExpense: totalExpense,
+        netSavings: netSavings,
+      );
 
-          // Summary Cards Section
-          pw.Row(
-            children: [
-              _buildPdfSummaryCard('Total Income', '$currency ${NumberFormat('#,###').format(totalIncome)}', PdfColors.green100, PdfColors.green900),
-              pw.SizedBox(width: 12),
-              _buildPdfSummaryCard('Total Expense', '$currency ${NumberFormat('#,###').format(totalExpense)}', PdfColors.red100, PdfColors.red900),
-              pw.SizedBox(width: 12),
-              _buildPdfSummaryCard('Net Savings', '$currency ${NumberFormat('#,###').format(netSavings)}', PdfColors.indigo100, PdfColors.indigo900),
-            ],
-          ),
-          pw.SizedBox(height: 32),
-
-          // Table Header
-          pw.Text('Transaction Details', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold, color: PdfColors.grey800)),
-          pw.SizedBox(height: 12),
-
-          // Data Table
-          pw.TableHelper.fromTextArray(
-            headers: ['Date', 'Title', 'Category', 'Type', 'Amount'],
-            headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, font: boldFont),
-            headerDecoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFF6366F1)),
-            rowDecoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: PdfColors.grey200, width: 0.5))),
-            cellAlignment: pw.Alignment.centerLeft,
-            cellHeight: 30,
-            columnWidths: {
-              0: const pw.FixedColumnWidth(80),
-              1: const pw.FlexColumnWidth(2),
-              2: const pw.FlexColumnWidth(1.2),
-              3: const pw.FixedColumnWidth(70),
-              4: const pw.FixedColumnWidth(90),
-            },
-            headerHeight: 35,
-            cellStyle: pw.TextStyle(fontSize: 10, font: font),
-            cellAlignments: {
-              0: pw.Alignment.centerLeft,
-              1: pw.Alignment.centerLeft,
-              2: pw.Alignment.centerLeft,
-              3: pw.Alignment.centerLeft,
-              4: pw.Alignment.centerRight,
-            },
-            data: filtered.map((t) => [
-              DateFormat('yyyy-MM-dd').format(t.date),
-              t.title,
-              t.category,
-              t.type.name.toUpperCase(),
-              '$currency ${t.amount.toStringAsFixed(2)}',
-            ]).toList(),
-          ),
-          
-          pw.SizedBox(height: 40),
-          pw.Divider(thickness: 0.5, color: PdfColors.grey300),
-          pw.SizedBox(height: 10),
-          pw.Center(
-            child: pw.Text('Thank you for using Hishabio - Your secure finance partner', style: pw.TextStyle(fontSize: 9, color: PdfColors.grey500, fontStyle: pw.FontStyle.italic)),
-          ),
-        ],
-      ),
-    );
-
-      await Printing.layoutPdf(onLayout: (PdfPageFormat format) async => pdf.save());
+      await Printing.layoutPdf(onLayout: (PdfPageFormat format) async => pdfBytes);
     } catch (e, stacktrace) {
       debugPrint('PDF Error: $e');
       debugPrint('PDF Stacktrace: $stacktrace');
@@ -1018,26 +941,6 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
         );
       }
     }
-  }
-
-  pw.Widget _buildPdfSummaryCard(String label, String value, PdfColor bgColor, PdfColor textColor) {
-    return pw.Expanded(
-      child: pw.Container(
-        padding: const pw.EdgeInsets.all(12),
-        decoration: pw.BoxDecoration(
-          color: bgColor,
-          borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
-        ),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text(label, style: pw.TextStyle(fontSize: 10, color: textColor.flatten())),
-            pw.SizedBox(height: 4),
-            pw.Text(value, style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: textColor)),
-          ],
-        ),
-      ),
-    );
   }
 }
 

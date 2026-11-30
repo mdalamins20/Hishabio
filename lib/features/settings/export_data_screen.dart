@@ -8,12 +8,11 @@ import 'package:path_provider/path_provider.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'package:gal/gal.dart';
 
 import '../../core/localization/app_localizations.dart';
+import '../../services/pdf_service.dart';
+import '../../providers/settings_provider.dart';
 import '../../providers/transactions_provider.dart';
 import '../../providers/savings_provider.dart';
 import '../../providers/budgets_provider.dart';
@@ -79,7 +78,7 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
                 centerTitle: true,
                 leading: IconButton(
                   icon: Icon(Icons.arrow_back_ios_new_rounded, color: theme.colorScheme.onSurface, size: 20),
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => Navigator.maybePop(context),
                 ),
                 title: Text(
                   context.tr('export_data').toUpperCase(),
@@ -207,7 +206,12 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
       if (isBinary) {
         await file.writeAsBytes(content as List<int>);
       } else {
-        await file.writeAsString(content as String);
+        final text = content as String;
+        // Add UTF-8 BOM for CSV files so Excel renders Bengali characters cleanly
+        final output = fileName.toLowerCase().endsWith('.csv') && !text.startsWith('\uFEFF')
+            ? '\uFEFF$text'
+            : text;
+        await file.writeAsBytes(utf8.encode(output), flush: true);
       }
       
       if (mounted) {
@@ -291,129 +295,17 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
 
       } else if (_selectedFormat == ExportFormat.pdf) {
         fileName = "Hishabio_Complete_Report_$dateStr.pdf";
-        
-        final font = await PdfGoogleFonts.hindSiliguriRegular();
-        final fontBold = await PdfGoogleFonts.hindSiliguriBold();
-        final pdfTheme = pw.ThemeData.withFont(base: font, bold: fontBold);
-        
-        final pdf = pw.Document(theme: pdfTheme);
-        
-        // Title Page
-        pdf.addPage(pw.Page(build: (pw.Context context) => pw.Center(child: pw.Column(
-          mainAxisAlignment: pw.MainAxisAlignment.center,
-          children: [
-            pw.Text("Hishabio Complete Financial Report", style: pw.TextStyle(fontSize: 32, fontWeight: pw.FontWeight.bold)),
-            pw.SizedBox(height: 10),
-            pw.Text("Generated on ${DateFormat('MMMM dd, yyyy').format(DateTime.now())}"),
-          ]
-        ))));
-
-        // Transactions Section
-        if (transactions.isNotEmpty) {
-          pdf.addPage(pw.MultiPage(build: (context) => [
-            pw.Header(level: 1, text: "Transactions History", textStyle: pw.TextStyle(font: fontBold, fontSize: 20)),
-            pw.TableHelper.fromTextArray(
-              headers: ["Date", "Title", "Amount", "Category"],
-              headerStyle: pw.TextStyle(font: fontBold, fontWeight: pw.FontWeight.bold),
-              cellStyle: pw.TextStyle(font: font),
-              data: transactions.take(100).map((t) => [
-                DateFormat('yyyy-MM-dd').format(t.date), 
-                t.title, 
-                t.amount.toString(), 
-                t.category
-              ]).toList(),
-            ),
-          ]));
-        }
-
-        // Savings Section
-        if (savings.isNotEmpty) {
-          pdf.addPage(pw.Page(build: (context) => pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Header(level: 1, text: "Savings Goals", textStyle: pw.TextStyle(font: fontBold, fontSize: 20)),
-              pw.TableHelper.fromTextArray(
-                headers: ["Goal", "Target", "Current", "Status"],
-                headerStyle: pw.TextStyle(font: fontBold, fontWeight: pw.FontWeight.bold),
-                cellStyle: pw.TextStyle(font: font),
-                data: savings.map((s) => [s.title, s.targetAmount.toString(), s.currentAmount.toString(), "${((s.currentAmount/s.targetAmount)*100).toStringAsFixed(1)}%"]).toList(),
-              ),
-            ]
-          )));
-        }
-
-        // Subscriptions Section
-        if (subscriptions.isNotEmpty) {
-          pdf.addPage(pw.Page(build: (context) => pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Header(level: 1, text: "Active Subscriptions", textStyle: pw.TextStyle(font: fontBold, fontSize: 20)),
-              pw.TableHelper.fromTextArray(
-                headers: ["Title", "Amount", "Frequency", "Next Renewal"],
-                headerStyle: pw.TextStyle(font: fontBold, fontWeight: pw.FontWeight.bold),
-                cellStyle: pw.TextStyle(font: font),
-                data: subscriptions.map((s) => [s.title, s.amount.toString(), s.frequency, DateFormat('yyyy-MM-dd').format(s.nextRenewal)]).toList(),
-              ),
-            ]
-          )));
-        }
-
-        // Loans Section
-        if (loans.isNotEmpty) {
-          pdf.addPage(pw.Page(build: (context) => pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Header(level: 1, text: "Loans & Debts", textStyle: pw.TextStyle(font: fontBold, fontSize: 20)),
-              pw.TableHelper.fromTextArray(
-                headers: ["Person", "Amount", "Type", "Status"],
-                headerStyle: pw.TextStyle(font: fontBold, fontWeight: pw.FontWeight.bold),
-                cellStyle: pw.TextStyle(font: font),
-                data: loans.map((l) => [l.personName, l.amount.toString(), l.type.name, l.isPaid ? "Paid" : "Unpaid"]).toList(),
-              ),
-            ]
-          )));
-        }
-
-        // Notes Section
-        if (notes.isNotEmpty) {
-          pdf.addPage(pw.Page(build: (context) => pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Header(level: 1, text: "Notes", textStyle: pw.TextStyle(font: fontBold, fontSize: 20)),
-              ...notes.map((n) => pw.Container(
-                margin: const pw.EdgeInsets.only(bottom: 10),
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(n.title, style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold, font: fontBold)),
-                    pw.Text(DateFormat('yyyy-MM-dd').format(n.dateModified), style: pw.TextStyle(fontSize: 10, color: PdfColors.grey600, font: font)),
-                    pw.SizedBox(height: 5),
-                    pw.Text(n.content, style: pw.TextStyle(font: font)),
-                  ]
-                )
-              )),
-            ]
-          )));
-        }
-
-        // Split Bills
-        if (splitBillState.expenses.isNotEmpty) {
-          pdf.addPage(pw.Page(build: (context) => pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Header(level: 1, text: "Split Bills / Group Expenses"),
-              pw.Text("Total Members: ${splitBillState.members.length}"),
-              pw.Text("Total Spent: ${splitBillState.totalSpent}"),
-              pw.SizedBox(height: 10),
-              pw.TableHelper.fromTextArray(
-                headers: ["Expense", "Amount", "Date"],
-                data: splitBillState.expenses.map((e) => [e.title, e.amount.toString(), DateFormat('yyyy-MM-dd').format(e.date)]).toList(),
-              ),
-            ]
-          )));
-        }
-
-        await _saveToStorage(fileName, await pdf.save(), true);
+        final currencySymbol = ref.read(currencyProvider).symbol;
+        final pdfBytes = await PdfService.generateCompleteReport(
+          transactions: transactions,
+          savings: savings,
+          subscriptions: subscriptions,
+          loans: loans,
+          notes: notes,
+          splitBillState: splitBillState,
+          currencySymbol: currencySymbol,
+        );
+        await _saveToStorage(fileName, pdfBytes, true);
 
       } else if (_selectedFormat == ExportFormat.jpg) {
         await Future.delayed(const Duration(milliseconds: 1000));

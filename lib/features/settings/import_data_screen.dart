@@ -40,14 +40,14 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
         final file = result.files.single;
 
         if (kIsWeb || file.bytes != null) {
-          final csvString = utf8.decode(file.bytes!);
+          var csvString = utf8.decode(file.bytes!, allowMalformed: true);
+          if (csvString.startsWith('\uFEFF')) csvString = csvString.substring(1);
           fields = const CsvDecoder().convert(csvString);
         } else if (file.path != null) {
-          final input = File(file.path!).openRead();
-          fields = await input
-              .transform(utf8.decoder)
-              .transform(const CsvDecoder())
-              .toList();
+          final bytes = await File(file.path!).readAsBytes();
+          var csvString = utf8.decode(bytes, allowMalformed: true);
+          if (csvString.startsWith('\uFEFF')) csvString = csvString.substring(1);
+          fields = const CsvDecoder().convert(csvString);
         } else {
           throw Exception("Could not read file data.");
         }
@@ -184,7 +184,7 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
       
       final timestamp = DateTime.now().millisecondsSinceEpoch;
       final file = File("${directory?.path ?? ''}/Hishabio_Import_Template_$timestamp.csv");
-      await file.writeAsString(csvContent);
+      await file.writeAsBytes(utf8.encode('\uFEFF$csvContent'), flush: true);
       
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -230,7 +230,7 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
                 centerTitle: true,
                 leading: IconButton(
                   icon: Icon(Icons.arrow_back_ios_new_rounded, color: theme.colorScheme.onSurface, size: 20),
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => Navigator.maybePop(context),
                 ),
                 title: Text(
                   context.tr('import_data').toUpperCase(),
