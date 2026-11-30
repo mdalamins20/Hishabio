@@ -1,0 +1,338 @@
+name: Hishabio Auto Build & In-App Release
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'version.json'
+      - 'README.md'
+      - '**/*.md'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Optional version override (e.g. 2026.12.01). Leave empty to auto-use today's BD date (YYYY.MM.DD)."
+        required: false
+        default: ''
+      extra_note:
+        description: 'Optional highlighted release note shown at top of What’s New'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hishabio-auto-release
+  cancel-in-progress: false
+
+jobs:
+  build_and_release:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (!contains(github.event.head_commit.message, '[skip ci]') &&
+       !startsWith(github.event.head_commit.message, 'chore(release):'))
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository with full git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing Android signing secrets! Please add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD in GitHub Repo Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter (Stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Compute next CalVer (YYYY.MM.DD) version & extract formatted commit changelog
+        id: meta
+        env:
+          INPUT_VERSION_NAME: ${{ github.event.inputs.version_name }}
+          INPUT_EXTRA_NOTE: ${{ github.event.inputs.extra_note }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          from datetime import datetime, timedelta, timezone
+
+          # 1. Read pubspec.yaml current build number
+          pubspec_build = 1
+          with open("pubspec.yaml", "r", encoding="utf-8") as f:
+              for line in f:
+                  m = re.match(r"^\s*version:\s*([^\s+]+)(?:\+(\d+))?", line)
+                  if m:
+                      pubspec_build = int(m.group(2) or 1)
+                      break
+
+          # 2. Read existing version.json build number
+          json_build = 0
+          if os.path.exists("version.json"):
+              try:
+                  with open("version.json", "r", encoding="utf-8") as f:
+                      data = json.load(f)
+                      json_build = int(data.get("latest_version_code", 0) or 0)
+              except Exception:
+                  json_build = 0
+
+          # 3. Auto-generate CalVer (YYYY.MM.DD) using Bangladesh Standard Time (UTC+6)
+          bd_now = datetime.now(timezone(timedelta(hours=6)))
+          auto_calver = bd_now.strftime("%Y.%m.%d")
+
+          version_name = os.environ.get("INPUT_VERSION_NAME", "").strip() or auto_calver
+          next_build = max(pubspec_build, json_build) + 1
+          tag_name = f"v{version_name}+{next_build}"
+
+          # 3. Extract commit messages since last tag
+          prev_tag = ""
+          try:
+              prev_tag = subprocess.check_output(
+                  ["git", "describe", "--tags", "--abbrev=0"],
+                  stderr=subprocess.DEVNULL,
+                  text=True,
+              ).strip()
+          except subprocess.CalledProcessError:
+              prev_tag = ""
+
+          log_cmd = (
+              ["git", "log", f"{prev_tag}..HEAD", "--no-merges", "--pretty=format:%s"]
+              if prev_tag
+              else ["git", "log", "-n", "8", "--no-merges", "--pretty=format:%s"]
+          )
+          raw_lines = subprocess.check_output(log_cmd, text=True).splitlines()
+
+          prefix_map = [
+              (r"^feat(?:\([^)]*\))?:\s*", "✨ "),
+              (r"^fix(?:\([^)]*\))?:\s*", "🛠️ "),
+              (r"^perf(?:\([^)]*\))?:\s*", "⚡ "),
+              (r"^(?:ui|style)(?:\([^)]*\))?:\s*", "🎨 "),
+              (r"^refactor(?:\([^)]*\))?:\s*", "♻️ "),
+              (r"^(?:sec|security)(?:\([^)]*\))?:\s*", "🔒 "),
+              (r"^(?:chore|docs|ci|build|test)(?:\([^)]*\))?:\s*", "📌 "),
+          ]
+
+          changelog = []
+          extra_note = os.environ.get("INPUT_EXTRA_NOTE", "").strip()
+          if extra_note:
+              changelog.append(f"🚀 {extra_note}")
+
+          seen = set(changelog)
+          for line in raw_lines:
+              msg = line.strip()
+              if not msg:
+                  continue
+              lower = msg.lower()
+              if "[skip ci]" in lower or lower.startswith("chore(release):") or lower.startswith("merge "):
+                  continue
+
+              formatted = None
+              for pattern, emoji in prefix_map:
+                  if re.match(pattern, msg, flags=re.IGNORECASE):
+                      cleaned = re.sub(pattern, "", msg, count=1, flags=re.IGNORECASE).strip()
+                      if cleaned:
+                          cleaned = cleaned[0].upper() + cleaned[1:] if len(cleaned) > 1 else cleaned.upper()
+                          formatted = f"{emoji}{cleaned}"
+                      break
+              if formatted is None:
+                  cleaned = msg[0].upper() + msg[1:] if len(msg) > 1 else msg.upper()
+                  formatted = f"✅ {cleaned}"
+
+              if formatted not in seen:
+                  seen.add(formatted)
+                  changelog.append(formatted)
+
+          if not changelog:
+              changelog = ["✨ Performance improvements, security hardening, and bug fixes"]
+
+          # Cap at 15 concise entries for clean in-app UI
+          changelog = changelog[:15]
+
+          with open("release_changelog.json", "w", encoding="utf-8") as f:
+              json.dump(changelog, f, ensure_ascii=False, indent=2)
+
+          released_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+          md_lines = [
+              f"## Hishabio v{version_name} (Build {next_build})",
+              "",
+              "### What's New & Fixed",
+              *[f"- {item}" for item in changelog],
+              "",
+              "---",
+              "🔒 Built with Split-per-ABI, Dart `--obfuscate`, R8 minification & SHA-256 verification.",
+          ]
+          with open("release_notes.md", "w", encoding="utf-8") as f:
+              f.write("\n".join(md_lines) + "\n")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version_name={version_name}\n")
+              out.write(f"build_number={next_build}\n")
+              out.write(f"tag_name={tag_name}\n")
+              out.write(f"released_at={released_at}\n")
+
+          print(f"Prepared release: {tag_name} ({len(changelog)} changelog items)")
+          PY
+
+      - name: Decode Release Keystore & generate key.properties
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          cat <<EOF > android/key.properties
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Build Hardened Split-per-ABI Obfuscated Release APKs
+        run: |
+          flutter build apk \
+            --release \
+            --split-per-abi \
+            --obfuscate \
+            --split-debug-info=build/debug-info \
+            --no-tree-shake-icons \
+            --build-name="${{ steps.meta.outputs.version_name }}" \
+            --build-number="${{ steps.meta.outputs.build_number }}"
+
+      - name: Package Split APKs, compute SHA-256 & generate version.json
+        env:
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+          RELEASED_AT: ${{ steps.meta.outputs.released_at }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import shutil
+
+          version_name = os.environ["VERSION_NAME"]
+          build_number = int(os.environ["BUILD_NUMBER"])
+          tag_name = os.environ["TAG_NAME"]
+          released_at = os.environ["RELEASED_AT"]
+          repo = os.environ["REPO"]
+
+          apk_dir = "build/app/outputs/flutter-apk"
+          out_dir = "release_assets"
+          os.makedirs(out_dir, exist_ok=True)
+
+          abi_sources = {
+              "arm64-v8a": os.path.join(apk_dir, "app-arm64-v8a-release.apk"),
+              "armeabi-v7a": os.path.join(apk_dir, "app-armeabi-v7a-release.apk"),
+              "x86_64": os.path.join(apk_dir, "app-x86_64-release.apk"),
+          }
+
+          apks_manifest = {}
+          for abi, src in abi_sources.items():
+              if not os.path.exists(src):
+                  raise FileNotFoundError(f"Expected split APK missing: {src}")
+
+              dest_name = f"Hishabio-v{version_name}-b{build_number}-{abi}.apk"
+              dest_path = os.path.join(out_dir, dest_name)
+              shutil.copy2(src, dest_path)
+
+              sha256 = hashlib.sha256()
+              with open(dest_path, "rb") as f:
+                  for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                      sha256.update(chunk)
+
+              size_mb = round(os.path.getsize(dest_path) / (1024 * 1024), 2)
+              download_url = f"https://github.com/{repo}/releases/download/{tag_name}/{dest_name}"
+
+              apks_manifest[abi] = {
+                  "url": download_url,
+                  "sha256": sha256.hexdigest(),
+                  "size_mb": size_mb,
+              }
+              print(f"Packaged {dest_name} ({size_mb} MB) | SHA-256: {sha256.hexdigest()}")
+
+          with open("release_changelog.json", "r", encoding="utf-8") as f:
+              changelog = json.load(f)
+
+          version_payload = {
+              "latest_version": version_name,
+              "latest_version_code": build_number,
+              "force_update": True,
+              "released_at": released_at,
+              "changelog": changelog,
+              "apks": apks_manifest,
+          }
+
+          with open("version.json", "w", encoding="utf-8") as f:
+              json.dump(version_payload, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PY
+
+      - name: Securely wipe signing files & obfuscation symbols from runner
+        if: always()
+        run: |
+          rm -rf android/app/upload-keystore.jks android/key.properties build/debug-info build/app/outputs/mapping
+
+      - name: Publish GitHub Release with Split-per-ABI APKs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.meta.outputs.tag_name }}" \
+            release_assets/*.apk \
+            --title "Hishabio v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.build_number }})" \
+            --notes-file release_notes.md \
+            --latest
+          rm -rf release_assets release_changelog.json release_notes.md
+
+      - name: Sync pubspec.yaml & commit version.json [skip ci]
+        env:
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          new_ver = f"{os.environ['VERSION_NAME']}+{os.environ['BUILD_NUMBER']}"
+          with open("pubspec.yaml", "r", encoding="utf-8") as f:
+              content = f.read()
+          updated = re.sub(
+              r"^(\s*version:\s*)[^\r\n]+",
+              rf"\g<1>{new_ver}",
+              content,
+              count=1,
+              flags=re.MULTILINE,
+          )
+          with open("pubspec.yaml", "w", encoding="utf-8") as f:
+              f.write(updated)
+          PY
+          git config user.name "Hishabio Release Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add version.json pubspec.yaml
+          git commit -m "chore(release): publish v${{ steps.meta.outputs.version_name }}+${{ steps.meta.outputs.build_number }} [skip ci]"
+          git pull --rebase origin main
+          git push origin main

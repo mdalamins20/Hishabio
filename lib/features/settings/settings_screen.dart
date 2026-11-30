@@ -27,6 +27,8 @@ import 'cloud_sync_screen.dart';
 import 'help_center_screen.dart';
 import 'privacy_policy_screen.dart';
 import 'diagnostic_logs_screen.dart';
+import '../../services/app_update_service.dart';
+import '../../widgets/app_update_dialog.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -36,6 +38,63 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  InstalledAppInfo? _appInfo;
+  bool _isCheckingUpdate = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAppInfo();
+  }
+
+  Future<void> _loadAppInfo() async {
+    final info = await AppUpdateService.getInstalledAppInfo();
+    if (!mounted) return;
+    setState(() => _appInfo = info);
+  }
+
+  Future<void> _handleCheckForUpdates() async {
+    if (_isCheckingUpdate) return;
+    setState(() => _isCheckingUpdate = true);
+
+    try {
+      final result = await AppUpdateService.checkForUpdate(isManual: true);
+      if (!mounted) return;
+
+      if (result.hasUpdate && result.remote != null && result.matchedArtifact != null) {
+        await AppUpdateDialog.show(
+          context,
+          updateInfo: result.remote!,
+          artifact: result.matchedArtifact!,
+          installedInfo: result.installed,
+        );
+      } else if (result.errorMessage != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not check updates: ${result.errorMessage}'),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Hishabio v${result.installed.versionName} (Build ${result.installed.versionCode}) is up to date!',
+            ),
+            backgroundColor: const Color(0xFF059669),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isCheckingUpdate = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final selectedCurrency = ref.watch(currencyProvider);
@@ -52,7 +111,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           color: theme.colorScheme.onSurface,
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.maybePop(context),
         ),
         centerTitle: true,
         title: Text('SETTINGS', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),
@@ -78,14 +137,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     subtitle:
                         '${selectedCurrency.code} (${selectedCurrency.symbol})',
                     onTap: () => _showCurrencyPicker(context),
-                    color: AppTheme.primaryColor,
+                    color: const Color(0xFF059669),
                   ),
                   _buildModernActionTile(
                     icon: Icons.font_download_rounded,
                     title: 'Font Style',
                     subtitle: currentFont == 'Inter' ? 'Default' : currentFont,
                     onTap: () => _showFontPicker(context),
-                    color: AppTheme.primaryColor,
+                    color: const Color(0xFF6366F1),
                   ),
                 ], theme),
 
@@ -110,7 +169,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         builder: (context) => const ExportDataScreen(),
                       ),
                     ),
-                    color: AppTheme.primaryColor,
+                    color: const Color(0xFF0284C7),
                   ),
                   _buildModernActionTile(
                     icon: Icons.file_download_outlined,
@@ -122,7 +181,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         builder: (context) => const ImportDataScreen(),
                       ),
                     ),
-                    color: AppTheme.primaryColor,
+                    color: const Color(0xFF7C3AED),
                   ),
                   _buildModernActionTile(
                     icon: Icons.cloud_sync_rounded,
@@ -134,7 +193,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         builder: (context) => const CloudSyncScreen(),
                       ),
                     ),
-                    color: AppTheme.primaryColor,
+                    color: const Color(0xFF2563EB),
                   ),
                 ], theme),
 
@@ -155,7 +214,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         builder: (context) => const HelpCenterScreen(),
                       ),
                     ),
-                    color: AppTheme.primaryColor,
+                    color: const Color(0xFF0D9488),
                   ),
                   _buildModernActionTile(
                     icon: Icons.shield_outlined,
@@ -167,7 +226,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         builder: (context) => const PrivacyPolicyScreen(),
                       ),
                     ),
-                    color: AppTheme.primaryColor,
+                    color: const Color(0xFF10B981),
+                  ),
+                  _buildModernActionTile(
+                    icon: Icons.system_update_rounded,
+                    title: 'App Update',
+                    subtitle: _isCheckingUpdate
+                        ? 'Checking for latest release...'
+                        : _appInfo != null
+                            ? 'v${_appInfo!.versionName} (Build ${_appInfo!.versionCode}) • Tap to check'
+                            : 'Check for latest Hishabio version',
+                    onTap: _handleCheckForUpdates,
+                    color: const Color(0xFF0A3D62),
                   ),
                   _buildModernActionTile(
                     icon: Icons.terminal_rounded,
@@ -478,13 +548,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
+      builder: (context) => SizedBox(
         height: MediaQuery.of(context).size.height * 0.7,
-        decoration: BoxDecoration(
-          color: theme.cardTheme.color,
+        child: Material(
+          color: theme.cardTheme.color ?? theme.colorScheme.surface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-        ),
-        child: Column(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
           children: [
             const SizedBox(height: 24),
             Container(
@@ -559,6 +629,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ],
         ),
+        ),
       ),
     );
   }
@@ -578,13 +649,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
+      builder: (context) => SizedBox(
         height: MediaQuery.of(context).size.height * 0.7,
-        decoration: BoxDecoration(
-          color: theme.cardTheme.color,
+        child: Material(
+          color: theme.cardTheme.color ?? theme.colorScheme.surface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-        ),
-        child: Column(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
           children: [
             const SizedBox(height: 24),
             Container(
@@ -649,6 +720,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

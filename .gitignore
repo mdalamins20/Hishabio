@@ -52,6 +52,9 @@ google-services.json
 GoogleService-Info.plist
 *.keystore
 *.jks
-!/android/app/key.properties
+key.properties
+**/key.properties
+android/key.properties
+build/debug-info/
 
 *.apk

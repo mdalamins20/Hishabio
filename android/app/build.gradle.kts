@@ -45,6 +45,7 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        resValue("integer", "hishabio_build_number", flutter.versionCode.toString())
         multiDexEnabled = true
     }
 

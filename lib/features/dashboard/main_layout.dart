@@ -9,6 +9,7 @@ import '../tools/calculator_screen.dart';
 
 import '../../providers/categories_provider.dart';
 import '../../services/auto_sync_service.dart';
+import '../../widgets/app_update_dialog.dart';
 
 class MainLayout extends ConsumerStatefulWidget {
   const MainLayout({super.key});
@@ -33,6 +34,7 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(categoriesProvider.notifier).preseedDefaults();
+      AppUpdateDialog.checkOnStartup(context);
     });
   }
 
@@ -43,12 +45,20 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
     // Initialize Auto Sync Service
     ref.watch(autoSyncProvider);
 
-    return Scaffold(
-      extendBody: true,
-      body: FadeIndexedStack(
-        index: _currentIndex,
-        children: _screens,
-      ),
+    return PopScope(
+      canPop: _currentIndex == 0,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        if (_currentIndex != 0) {
+          setState(() => _currentIndex = 0);
+        }
+      },
+      child: Scaffold(
+        extendBody: true,
+        body: FadeIndexedStack(
+          index: _currentIndex,
+          children: _screens,
+        ),
 
       bottomNavigationBar: SafeArea(
         child: Container(
@@ -92,11 +102,11 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _buildNavItem(Icons.home_rounded, 0, theme, tabWidth),
-                      _buildNavItem(Icons.history_rounded, 1, theme, tabWidth),
-                      _buildNavItem(Icons.leaderboard_rounded, 2, theme, tabWidth),
-                      _buildNavItem(Icons.note_alt_rounded, 3, theme, tabWidth),
-                      _buildNavItem(Icons.calculate_rounded, 4, theme, tabWidth),
+                      _buildNavItem(Icons.home_rounded, 0, theme, tabWidth, theme.colorScheme.primary),
+                      _buildNavItem(Icons.history_rounded, 1, theme, tabWidth, const Color(0xFF0284C7)),
+                      _buildNavItem(Icons.leaderboard_rounded, 2, theme, tabWidth, const Color(0xFF059669)),
+                      _buildNavItem(Icons.note_alt_rounded, 3, theme, tabWidth, const Color(0xFFD97706)),
+                      _buildNavItem(Icons.calculate_rounded, 4, theme, tabWidth, const Color(0xFF6366F1)),
                     ],
                   ),
                 ],
@@ -105,10 +115,11 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 
-  Widget _buildNavItem(IconData icon, int index, ThemeData theme, double width) {
+  Widget _buildNavItem(IconData icon, int index, ThemeData theme, double width, Color iconColor) {
     final isSelected = _currentIndex == index;
 
     return GestureDetector(
@@ -120,7 +131,7 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: TweenAnimationBuilder<Color?>(
             tween: ColorTween(
-              end: isSelected ? theme.colorScheme.onPrimary : theme.colorScheme.onSurfaceVariant,
+              end: isSelected ? theme.colorScheme.onPrimary : iconColor.withValues(alpha: 0.85),
             ),
             duration: const Duration(milliseconds: 300),
             builder: (context, color, child) {

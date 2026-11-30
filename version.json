@@ -1,0 +1,10 @@
+{
+  "latest_version": "2026.11.27",
+  "latest_version_code": 2,
+  "force_update": true,
+  "released_at": "2026-11-30T00:00:00Z",
+  "changelog": [
+    "✨ Initial setup of Hishabio Zero-Cost Auto In-App Update System"
+  ],
+  "apks": {}
+}
