@@ -42,7 +42,7 @@ class TransactionsNotifier extends Notifier<List<Transaction>> {
     
 
 
-  Future<void> addTransaction(Transaction transaction) async {
+  Future<void> addTransaction(Transaction transaction, {String? accountId}) async {
 
     final box = Hive.box<Transaction>(_boxName);
 
@@ -50,16 +50,26 @@ class TransactionsNotifier extends Notifier<List<Transaction>> {
     await box.put(transaction.id, transaction);
     state = box.values.toList()..sort((a, b) => b.date.compareTo(a.date));
 
-    // Update account balance
+    // Update account balance (match by exact accountId first, fallback to name)
     final accounts = ref.read(accountsProvider);
     Account? targetAccount;
-    try {
-      targetAccount = accounts.firstWhere(
-        (a) => a.name.trim().toLowerCase() == transaction.account.trim().toLowerCase()
-      );
-    } catch (e) {
-      if (accounts.isNotEmpty) {
-        targetAccount = accounts.length == 1 ? accounts.first : null;
+    if (accountId != null && accountId.isNotEmpty) {
+      for (final a in accounts) {
+        if (a.id == accountId) {
+          targetAccount = a;
+          break;
+        }
+      }
+    }
+    if (targetAccount == null) {
+      try {
+        targetAccount = accounts.firstWhere(
+          (a) => a.name.trim().toLowerCase() == transaction.account.trim().toLowerCase(),
+        );
+      } catch (e) {
+        if (accounts.isNotEmpty) {
+          targetAccount = accounts.length == 1 ? accounts.first : null;
+        }
       }
     }
 
@@ -190,14 +200,14 @@ final transactionsProvider = NotifierProvider<TransactionsNotifier, List<Transac
 final totalIncomeProvider = Provider<double>((ref) {
   final transactions = ref.watch(transactionsProvider);
   return transactions
-      .where((Transaction t) => t.type == TransactionType.income)
+      .where((Transaction t) => t.type == TransactionType.income && !t.isTransfer)
       .fold(0.0, (double sum, Transaction item) => sum + item.amount);
 });
 
 final totalExpenseProvider = Provider<double>((ref) {
   final transactions = ref.watch(transactionsProvider);
   return transactions
-      .where((Transaction t) => t.type == TransactionType.expense)
+      .where((Transaction t) => t.type == TransactionType.expense && !t.isTransfer)
       .fold(0.0, (double sum, Transaction item) => sum + item.amount);
 });
 

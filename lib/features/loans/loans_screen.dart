@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../providers/loans_provider.dart';
 import '../../providers/accounts_provider.dart';
@@ -24,6 +23,7 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final allLoans = ref.watch(loansProvider);
     final loans = ref.watch(activeLoansProvider);
     final totalLent = ref.watch(totalLentProvider);
     final totalBorrowed = ref.watch(totalBorrowedProvider);
@@ -36,8 +36,8 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
 
     final activeLoans = _selectedTabIndex == 0 ? lentLoans : borrowedLoans;
     
-    final paidCount = loans.where((l) => l.isPaid).length;
-    final double progress = loans.isNotEmpty ? (paidCount / loans.length).clamp(0.0, 1.0) : 0.0;
+    final paidCount = allLoans.where((l) => l.isPaid).length;
+    final double progress = allLoans.isNotEmpty ? (paidCount / allLoans.length).clamp(0.0, 1.0) : 0.0;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -143,7 +143,7 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
                           children: [
                             Text('${(progress * 100).toStringAsFixed(0)}%', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppTheme.primaryColor)),
                             const SizedBox(width: 4),
-                            Expanded(child: Text(loans.isEmpty ? 'no debts' : 'cleared ($paidCount/${loans.length})', style: TextStyle(fontSize: 10, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant), maxLines: 2)),
+                            Expanded(child: Text(allLoans.isEmpty ? 'no debts' : 'cleared ($paidCount/${allLoans.length})', style: TextStyle(fontSize: 10, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant), maxLines: 2)),
                           ],
                         ),
                         const SizedBox(height: 8),
@@ -174,8 +174,8 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
               ),
               child: Row(
                 children: [
-                  _buildTab(0, 'Lent (পাওনা)', isDark),
-                  _buildTab(1, 'Borrowed (দেনা)', isDark),
+                  _buildTab(0, 'Lent', isDark),
+                  _buildTab(1, 'Borrowed', isDark),
                 ],
               ),
             ),
@@ -211,7 +211,12 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         heroTag: null,
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const AddLoanScreen())),
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const AddLoanScreen(),
+          ),
+        ),
         backgroundColor: const Color(0xFF10B981),
         foregroundColor: Colors.white,
         child: const Icon(Icons.add, size: 28),
@@ -249,18 +254,22 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
   Widget _buildLoanItem(Loan loan, String symbol, bool isDark) {
     final isLent = loan.type == LoanType.lent;
     
-    // Calculate days diff
-    final now = DateTime.now();
-    final diff = loan.dueDate.difference(now).inDays;
-    String dueText;
-    if (diff < 0) {
-      dueText = 'Overdue by ${diff.abs()} days';
-    } else if (diff == 0) {
-      dueText = 'Due Today';
-    } else if (diff == 1) {
-      dueText = 'Due Tomorrow';
-    } else {
-      dueText = 'Due in $diff days';
+    // Calculate optional return date countdown
+    String? dueText;
+    if (loan.dueDate != null) {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final target = DateTime(loan.dueDate!.year, loan.dueDate!.month, loan.dueDate!.day);
+      final diff = target.difference(today).inDays;
+      if (diff < 0) {
+        dueText = 'Overdue by ${diff.abs()} days';
+      } else if (diff == 0) {
+        dueText = 'Due Today';
+      } else if (diff == 1) {
+        dueText = 'Due Tomorrow';
+      } else {
+        dueText = 'Due in $diff days';
+      }
     }
     
     return GestureDetector(
@@ -277,30 +286,62 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white10 : AppTheme.surfaceContainerHigh,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: isDark ? Colors.white24 : Colors.grey.withValues(alpha: 0.2)),
+            Expanded(
+              child: Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.white10 : AppTheme.surfaceContainerHigh,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: isDark ? Colors.white24 : Colors.grey.withValues(alpha: 0.2)),
+                    ),
+                    child: Center(
+                      child: Text(
+                        loan.personName.isNotEmpty ? loan.personName.substring(0, 1).toUpperCase() : '?',
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppTheme.primaryColor),
+                      ),
+                    ),
                   ),
-                  child: Center(
-                    child: Text(loan.personName.substring(0, 1).toUpperCase(), style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppTheme.primaryColor)),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          loan.personName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppTheme.primaryColor),
+                        ),
+                        if (loan.personPhone.trim().isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Row(
+                              children: [
+                                Icon(Icons.phone_outlined, size: 12, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    loan.personPhone.trim(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 12, color: isDark ? Colors.white70 : AppTheme.onSurfaceVariant),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (dueText != null)
+                          Text(dueText, style: TextStyle(fontSize: 12, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant)),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 16),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(loan.personName, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppTheme.primaryColor)),
-                    Text(dueText, style: TextStyle(fontSize: 12, color: isDark ? Colors.white54 : AppTheme.onSurfaceVariant)),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
+            const SizedBox(width: 12),
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -323,16 +364,23 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
   }
 
   void _showSettleSheet(BuildContext context, WidgetRef ref, Loan loan, bool isDark) {
-    // Existing sheet logic or simplified
-    final accounts = ref.read(accountsProvider);
-    String? selectedAccountId = accounts.isNotEmpty ? accounts.first.id : null;
+    final rawAccounts = ref.read(accountsProvider);
+    final seenIds = <String>{};
+    final accounts = rawAccounts.where((a) => seenIds.add(a.id)).toList();
+    final symbol = ref.read(currencyProvider).symbol;
+    String? selectedAccountId;
+    if (accounts.isNotEmpty) {
+      final hasOriginal = loan.accountId != null && accounts.any((a) => a.id == loan.accountId);
+      selectedAccountId = hasOriginal ? loan.accountId : accounts.first.id;
+    }
+    bool isSubmitting = false;
     
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) => Container(
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setModalState) => Container(
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1E293B) : Colors.white,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
@@ -348,21 +396,30 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
               if (accounts.isNotEmpty)
                 DropdownButtonFormField<String>(
                   initialValue: selectedAccountId,
+                  isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'Select Account',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
                   ),
-                  items: accounts.map((a) => DropdownMenuItem(value: a.id, child: Text(a.name))).toList(),
+                  items: accounts.map((a) => DropdownMenuItem(
+                    value: a.id,
+                    child: Text(
+                      '${a.name} ($symbol${NumberFormat('#,##0.##').format(a.balance)})',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  )).toList(),
                   onChanged: (val) => setModalState(() => selectedAccountId = val),
                 ),
               const SizedBox(height: 24),
               ElevatedButton(
-                onPressed: () {
-                  if (selectedAccountId != null) {
-                    _settleLoan(context, ref, loan, selectedAccountId!);
-                    Navigator.pop(context);
-                  }
-                },
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        if (selectedAccountId == null) return;
+                        setModalState(() => isSubmitting = true);
+                        await _settleLoan(context, ref, loan, selectedAccountId!);
+                        if (sheetContext.mounted) Navigator.pop(sheetContext);
+                      },
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size(double.infinity, 56),
                   backgroundColor: AppTheme.primaryColor,
@@ -373,10 +430,13 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
               ),
               const SizedBox(height: 16),
               TextButton(
-                onPressed: () {
-                  ref.read(loansProvider.notifier).deleteLoan(loan.id);
-                  Navigator.pop(context);
-                },
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        setModalState(() => isSubmitting = true);
+                        await _deleteLoanAndRevertBalance(context, ref, loan);
+                        if (sheetContext.mounted) Navigator.pop(sheetContext);
+                      },
                 child: const Text('Delete Loan Record', style: TextStyle(color: Colors.red)),
               ),
               const SizedBox(height: 16),
@@ -387,12 +447,16 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
     );
   }
 
-  void _settleLoan(BuildContext context, WidgetRef ref, Loan loan, String accountId) {
-    final account = ref.read(accountsProvider).firstWhere((a) => a.id == accountId);
-    
-    // Add transaction
+  Future<void> _settleLoan(BuildContext context, WidgetRef ref, Loan loan, String accountId) async {
+    final accounts = ref.read(accountsProvider);
+    final account = accounts.where((a) => a.id == accountId).firstOrNull;
+    if (account == null) return;
+
+    // Record repayment transaction (addTransaction automatically updates exact wallet balance ONCE)
+    // Lent repaid => Income (+amount to wallet)
+    // Borrowed paid back => Expense (-amount from wallet)
     final transaction = model.Transaction(
-      id: const Uuid().v4(),
+      id: 'loan_settle_${loan.id}',
       title: loan.type == LoanType.lent ? 'Loan Repayment from ${loan.personName}' : 'Loan Repayment to ${loan.personName}',
       amount: loan.amount,
       date: DateTime.now(),
@@ -402,17 +466,46 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
       note: 'Settled loan record',
     );
     
-    ref.read(transactionsProvider.notifier).addTransaction(transaction);
+    await ref.read(transactionsProvider.notifier).addTransaction(transaction, accountId: account.id);
+    await ref.read(loansProvider.notifier).markAsPaid(loan.id);
     
-    // Update balance
-    final newBalance = loan.type == LoanType.lent 
-        ? account.balance + loan.amount 
-        : account.balance - loan.amount;
-    ref.read(accountsProvider.notifier).updateBalance(accountId, newBalance);
-    
-    // Mark loan as paid
-    ref.read(loansProvider.notifier).markAsPaid(loan.id);
-    
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Loan settled successfully'), backgroundColor: Colors.green));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            loan.type == LoanType.lent
+                ? 'Payment received into ${account.name}'
+                : 'Loan paid back from ${account.name}',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
+    }
+  }
+
+  Future<void> _deleteLoanAndRevertBalance(BuildContext context, WidgetRef ref, Loan loan) async {
+    // If loan is still unpaid, revert its original wallet effect and remove the linked transaction
+    if (!loan.isPaid) {
+      final revertedViaTx = await ref.read(transactionsProvider.notifier).deleteTransaction('loan_init_${loan.id}');
+      if (!revertedViaTx && loan.accountId != null) {
+        // Fallback for legacy loan records created without deterministic transaction ID
+        final accounts = ref.read(accountsProvider);
+        final originalAccount = accounts.where((a) => a.id == loan.accountId).firstOrNull;
+        if (originalAccount != null) {
+          final revertedBalance = loan.type == LoanType.borrowed
+              ? originalAccount.balance - loan.amount
+              : originalAccount.balance + loan.amount;
+          await ref.read(accountsProvider.notifier).updateBalance(originalAccount.id, revertedBalance);
+        }
+      }
+    }
+
+    await ref.read(loansProvider.notifier).deleteLoan(loan.id);
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Loan record deleted and wallet balance adjusted')),
+      );
+    }
   }
 }

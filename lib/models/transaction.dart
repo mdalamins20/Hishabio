@@ -48,6 +48,8 @@ class Transaction extends HiveObject {
     this.account = 'Cash',
   }) : id = id ?? const Uuid().v4();
 
+  bool get isTransfer => category.trim().toLowerCase() == 'transfer';
+
   Map<String, dynamic> toMap() {
     return {
       'id': id,
