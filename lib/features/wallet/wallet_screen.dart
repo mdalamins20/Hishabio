@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
@@ -75,6 +76,7 @@ class WalletScreen extends ConsumerWidget {
     bool hasLastMonth = false;
 
     for (final tx in transactions) {
+      if (tx.isTransfer) continue;
       if (!tx.date.isBefore(thisMonthStart)) {
         thisMonthNet += (tx.type == TransactionType.income ? tx.amount : -tx.amount);
       } else if (!tx.date.isBefore(lastMonthStart) && !tx.date.isAfter(lastMonthEnd)) {
@@ -85,7 +87,6 @@ class WalletScreen extends ConsumerWidget {
 
     final isPositive = hasLastMonth ? (thisMonthNet >= lastMonthNet) : (thisMonthNet >= 0);
     final trendIcon = isPositive ? Icons.trending_up : Icons.trending_down;
-    final trendColor = isPositive ? theme.colorScheme.secondary : Colors.redAccent;
 
     String trendText;
     String trendLabel;
@@ -125,17 +126,17 @@ class WalletScreen extends ConsumerWidget {
               height: 192,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.2),
+                color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.15),
               ),
             ),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              const Text(
                 'TOTAL NET WORTH',
                 style: TextStyle(
-                  color: theme.colorScheme.onPrimaryContainer,
+                  color: Colors.white70,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0.6,
@@ -143,14 +144,18 @@ class WalletScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              Text(
-                '${ref.watch(currencyProvider).symbol}${NumberFormat('#,##0.00').format(total)}',
-                style: TextStyle(
-                  color: theme.colorScheme.onSurface,
-                  fontSize: 40,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.8,
-                  fontFamily: 'Inter',
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${ref.watch(currencyProvider).symbol}${NumberFormat('#,##0.00').format(total)}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 40,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.8,
+                    fontFamily: 'Inter',
+                  ),
                 ),
               ),
               const SizedBox(height: 16),
@@ -158,12 +163,12 @@ class WalletScreen extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(trendIcon, color: trendColor, size: 16),
+                      Icon(trendIcon, color: isPositive ? const Color(0xFF4ADE80) : const Color(0xFFFF7B7B), size: 16),
                       const SizedBox(width: 4),
                       Text(
                         trendText,
                         style: TextStyle(
-                          color: trendColor,
+                          color: isPositive ? const Color(0xFF4ADE80) : const Color(0xFFFF7B7B),
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
                         ),
@@ -173,8 +178,8 @@ class WalletScreen extends ConsumerWidget {
                   const SizedBox(width: 8),
                   Text(
                     trendLabel,
-                    style: TextStyle(
-                      color: theme.colorScheme.onPrimaryContainer.withValues(alpha: 0.8),
+                    style: const TextStyle(
+                      color: Colors.white70,
                       fontSize: 14,
                     ),
                   ),
@@ -470,6 +475,33 @@ class WalletScreen extends ConsumerWidget {
     }
   }
 
+  Color _getAccountColor(Account account) {
+    final name = account.name.toLowerCase();
+    final type = account.type.toUpperCase();
+    if (name.contains('nagad') || name.contains('nogod') || type.contains('NAGAD')) {
+      return const Color(0xFFF7941D);
+    } else if (name.contains('rocket') || type.contains('ROCKET')) {
+      return const Color(0xFF8C3494);
+    } else if (name.contains('upay') || type.contains('UPAY')) {
+      return const Color(0xFF005696);
+    } else if (name.contains('bkash') || type.contains('BKASH')) {
+      return const Color(0xFFE2136E);
+    } else if (name.contains('bank') || type.contains('BANK')) {
+      return const Color(0xFF2563EB);
+    } else if (name.contains('card') || type.contains('CARD')) {
+      return const Color(0xFF7C3AED);
+    } else if (name.contains('cash') || type.contains('CASH')) {
+      return const Color(0xFF059669);
+    }
+    try {
+      final cleanHex = account.color.replaceAll('#', '');
+      if (cleanHex.length == 6) {
+        return Color(int.parse('0xFF$cleanHex'));
+      }
+    } catch (_) {}
+    return const Color(0xFF0284C7);
+  }
+
   Widget _buildAccountsList(BuildContext context, WidgetRef ref, List<Account> accounts) {
     final theme = Theme.of(context);
     return Column(
@@ -478,7 +510,20 @@ class WalletScreen extends ConsumerWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('Accounts', style: theme.textTheme.headlineMedium?.copyWith(color: theme.colorScheme.primary)),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Accounts', style: theme.textTheme.headlineMedium?.copyWith(color: theme.colorScheme.primary)),
+                if (accounts.length > 1)
+                  Text(
+                    'Drag to set wallet order across the app',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
@@ -503,99 +548,136 @@ class WalletScreen extends ConsumerWidget {
             child: Center(child: Text('No accounts added yet.')),
           )
         else
-          ListView.separated(
+          ReorderableListView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
             itemCount: accounts.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 12),
+            onReorderStart: (_) => HapticFeedback.mediumImpact(),
+            onReorderItem: (oldIndex, newIndex) {
+              HapticFeedback.lightImpact();
+              ref.read(accountsProvider.notifier).reorderAccounts(oldIndex, newIndex);
+            },
+            proxyDecorator: (child, index, animation) {
+              return AnimatedBuilder(
+                animation: animation,
+                builder: (context, child) {
+                  return Material(
+                    elevation: 6,
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    shadowColor: theme.colorScheme.shadow.withValues(alpha: 0.15),
+                    child: child,
+                  );
+                },
+                child: child,
+              );
+            },
             itemBuilder: (context, index) {
               final account = accounts[index];
-              return Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: theme.cardTheme.color,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3)),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                        shape: BoxShape.circle,
+              final accColor = _getAccountColor(account);
+              return ReorderableDelayedDragStartListener(
+                key: ValueKey(account.id),
+                index: index,
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+                  decoration: BoxDecoration(
+                    color: theme.cardTheme.color,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    children: [
+                      ReorderableDragStartListener(
+                        index: index,
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 8, left: 2),
+                          child: Icon(
+                            Icons.drag_indicator_rounded,
+                            size: 20,
+                            color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                          ),
+                        ),
                       ),
-                      child: Icon(_getAccountIcon(account.type), color: theme.colorScheme.primary),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainer,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(_getAccountIcon(account.type), color: accColor),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              account.name,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: theme.colorScheme.onSurface,
+                              ),
+                            ),
+                            Text(
+                              account.type.isNotEmpty ? '${account.type} Wallet' : 'Standard Wallet',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
-                            account.name,
+                            '${ref.watch(currencyProvider).symbol}${NumberFormat('#,##0.00').format(account.balance)}',
                             style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: theme.colorScheme.onSurface,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.primary,
+                              fontFamily: 'Inter',
                             ),
                           ),
+                          const SizedBox(height: 4),
                           Text(
-                            account.type.isNotEmpty ? '${account.type} Wallet' : 'Standard Wallet',
+                            'ACTIVE',
                             style: TextStyle(
-                              fontSize: 12,
-                              color: theme.colorScheme.onSurfaceVariant,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.2,
+                              color: theme.colorScheme.secondary,
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          '${ref.watch(currencyProvider).symbol}${NumberFormat('#,##0.00').format(account.balance)}',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            color: theme.colorScheme.primary,
-                            fontFamily: 'Inter',
+                      PopupMenuButton<String>(
+                        icon: Icon(Icons.more_vert, size: 20, color: theme.colorScheme.onSurfaceVariant),
+                        onSelected: (val) {
+                          if (val == 'edit') {
+                            _showEditAccountDialog(context, ref, account);
+                          } else if (val == 'delete') {
+                            _showDeleteAccountDialog(context, ref, account);
+                          }
+                        },
+                        itemBuilder: (context) => [
+                          const PopupMenuItem(
+                            value: 'edit',
+                            child: Row(children: [Icon(Icons.edit_outlined, size: 18), SizedBox(width: 8), Text('Edit')]),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'ACTIVE',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.2,
-                            color: theme.colorScheme.secondary,
+                          const PopupMenuItem(
+                            value: 'delete',
+                            child: Row(children: [Icon(Icons.delete_outline, color: Colors.red, size: 18), SizedBox(width: 8), Text('Delete', style: TextStyle(color: Colors.red))]),
                           ),
-                        ),
-                      ],
-                    ),
-                    PopupMenuButton<String>(
-                      icon: Icon(Icons.more_vert, size: 20, color: theme.colorScheme.onSurfaceVariant),
-                      onSelected: (val) {
-                        if (val == 'edit') {
-                          _showEditAccountDialog(context, ref, account);
-                        } else if (val == 'delete') {
-                          _showDeleteAccountDialog(context, ref, account);
-                        }
-                      },
-                      itemBuilder: (context) => [
-                        const PopupMenuItem(
-                          value: 'edit',
-                          child: Row(children: [Icon(Icons.edit_outlined, size: 18), SizedBox(width: 8), Text('Edit')]),
-                        ),
-                        const PopupMenuItem(
-                          value: 'delete',
-                          child: Row(children: [Icon(Icons.delete_outline, color: Colors.red, size: 18), SizedBox(width: 8), Text('Delete', style: TextStyle(color: Colors.red))]),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               );
             },
@@ -671,11 +753,9 @@ class WalletScreen extends ConsumerWidget {
                   onPressed: () {
                     if (formKey.currentState!.validate()) {
                       final newBalance = double.tryParse(balanceController.text.replaceAll(',', '')) ?? account.balance;
-                      final updated = Account(
-                        id: account.id,
+                      final updated = account.copyWith(
                         name: nameController.text.trim(),
                         balance: newBalance,
-                        color: account.color,
                         type: selectedType,
                       );
                       ref.read(accountsProvider.notifier).updateAccount(updated);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/localization/app_localizations.dart';
 import '../../providers/accounts_provider.dart';
@@ -94,7 +95,7 @@ class _BalanceTransferScreenState extends ConsumerState<BalanceTransferScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.tr('transfer_success')), backgroundColor: Colors.green),
       );
-      Navigator.pop(context);
+      Navigator.maybePop(context);
     }
   }
 
@@ -102,18 +103,30 @@ class _BalanceTransferScreenState extends ConsumerState<BalanceTransferScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final currency = ref.watch(currencyProvider).symbol;
-    final accounts = ref.watch(accountsProvider);
+    final rawAccounts = ref.watch(accountsProvider);
+    final seenNames = <String>{};
+    final accounts = rawAccounts.where((a) => seenNames.add(a.name)).toList();
+
+    final safeFrom = accounts.any((a) => a.name == _fromAccount) ? _fromAccount : null;
+    final safeTo = accounts.any((a) => a.name == _toAccount) ? _toAccount : null;
 
     final List<DropdownMenuItem<String>> accountItems = accounts.map((acc) {
       return DropdownMenuItem(
         value: acc.name,
-        child: Text('${acc.name} ($currency${acc.balance.toStringAsFixed(2)})'),
+        child: Text(
+          '${acc.name} ($currency${NumberFormat('#,##0.##').format(acc.balance)})',
+          overflow: TextOverflow.ellipsis,
+        ),
       );
     }).toList();
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.maybePop(context),
+        ),
         centerTitle: true,
         title: Text(
           context.tr('balance_transfer').toUpperCase(),
@@ -136,7 +149,7 @@ class _BalanceTransferScreenState extends ConsumerState<BalanceTransferScreen> {
             _buildDropdownLabel(context.tr('from_account'), theme),
             const SizedBox(height: 8),
             _buildDropdown(
-              value: _fromAccount,
+              value: safeFrom,
               items: accountItems,
               onChanged: (val) => setState(() => _fromAccount = val),
               theme: theme,
@@ -146,7 +159,7 @@ class _BalanceTransferScreenState extends ConsumerState<BalanceTransferScreen> {
             _buildDropdownLabel(context.tr('to_account'), theme),
             const SizedBox(height: 8),
             _buildDropdown(
-              value: _toAccount,
+              value: safeTo,
               items: accountItems,
               onChanged: (val) => setState(() => _toAccount = val),
               theme: theme,
@@ -156,7 +169,20 @@ class _BalanceTransferScreenState extends ConsumerState<BalanceTransferScreen> {
             _buildInputField(
               controller: _amountController,
               label: context.tr('transfer_amount'),
-              icon: Icons.attach_money_rounded,
+              prefixWidget: Padding(
+                padding: const EdgeInsets.only(left: 16, right: 8),
+                child: Center(
+                  widthFactor: 1,
+                  child: Text(
+                    currency,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ),
+              ),
               theme: theme,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
             ),
@@ -232,7 +258,8 @@ class _BalanceTransferScreenState extends ConsumerState<BalanceTransferScreen> {
   Widget _buildInputField({
     required TextEditingController controller,
     required String label,
-    required IconData icon,
+    IconData? icon,
+    Widget? prefixWidget,
     required ThemeData theme,
     TextInputType keyboardType = TextInputType.text,
   }) {
@@ -252,7 +279,7 @@ class _BalanceTransferScreenState extends ConsumerState<BalanceTransferScreen> {
             keyboardType: keyboardType,
             style: TextStyle(color: theme.colorScheme.onSurface),
             decoration: InputDecoration(
-              prefixIcon: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
+              prefixIcon: prefixWidget ?? (icon != null ? Icon(icon, color: theme.colorScheme.onSurfaceVariant) : null),
               border: InputBorder.none,
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
             ),

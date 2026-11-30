@@ -53,7 +53,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         }
 
         final categories = ref.read(categoriesProvider);
-        final matchCat = categories.where((c) => c.name.toLowerCase() == tx.category.toLowerCase());
+        final isIncomeTx = _type == model.TransactionType.income;
+        final matchCat = categories.where(
+          (c) => c.name.toLowerCase() == tx.category.toLowerCase() && c.isIncome == isIncomeTx,
+        );
         if (matchCat.isNotEmpty) {
           _selectedCategoryId = matchCat.first.id;
         }
@@ -183,7 +186,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final theme = Theme.of(context);
     final currencySymbol = ref.watch(currencyProvider).symbol;
     
-    final accounts = ref.watch(accountsProvider);
+    final rawAccounts = ref.watch(accountsProvider);
+    final seenAccountIds = <String>{};
+    final accounts = rawAccounts.where((a) => seenAccountIds.add(a.id)).toList();
+
     if (_selectedAccountId == null && accounts.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -195,7 +201,12 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       });
     }
 
-    final categories = ref.watch(categoriesProvider).where((c) => c.isIncome == (_type == model.TransactionType.income)).toList();
+    final rawCategories = ref.watch(categoriesProvider).where((c) => c.isIncome == (_type == model.TransactionType.income));
+    final seenCatIds = <String>{};
+    final categories = rawCategories.where((c) => seenCatIds.add(c.id)).toList();
+
+    final safeAccountId = accounts.any((a) => a.id == _selectedAccountId) ? _selectedAccountId : null;
+    final safeCategoryId = categories.any((c) => c.id == _selectedCategoryId) ? _selectedCategoryId : null;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -204,7 +215,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         elevation: 0,
         leading: IconButton(
           icon: Icon(Icons.close, color: theme.appBarTheme.iconTheme?.color ?? theme.colorScheme.onSurface),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.maybePop(context),
         ),
         centerTitle: true,
         title: Text(
@@ -272,10 +283,21 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         child: DropdownButtonHideUnderline(
                           child: DropdownButton<String>(
                             isExpanded: true,
-                            value: _selectedAccountId,
+                            value: safeAccountId,
                             hint: Text('Select Account', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
                             dropdownColor: theme.cardTheme.color,
-                            items: accounts.map((a) => DropdownMenuItem(value: a.id, child: Text(a.name, style: TextStyle(color: theme.colorScheme.onSurface)))).toList(),
+                            items: accounts.map((a) {
+                              final formattedBal = NumberFormat('#,##0.##').format(a.balance);
+                              return DropdownMenuItem(
+                                value: a.id,
+                                child: Text(
+                                  '${a.name} ($currencySymbol$formattedBal)',
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                  style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 13),
+                                ),
+                              );
+                            }).toList(),
                             onChanged: (val) {
                               setState(() {
                                 _selectedAccountId = val;
@@ -305,7 +327,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         child: DropdownButtonHideUnderline(
                           child: DropdownButton<String>(
                             isExpanded: true,
-                            value: _selectedCategoryId,
+                            value: safeCategoryId,
                             hint: Text('Select Category', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
                             dropdownColor: theme.cardTheme.color,
                             items: categories.map((cat) => DropdownMenuItem(

@@ -14,8 +14,34 @@ class Account {
   final double balance;
   final String color;
   final String type;
+  final int sortOrder;
 
-  Account({required this.id, required this.name, required this.balance, required this.color, required this.type});
+  Account({
+    required this.id,
+    required this.name,
+    required this.balance,
+    required this.color,
+    required this.type,
+    this.sortOrder = 0,
+  });
+
+  Account copyWith({
+    String? id,
+    String? name,
+    double? balance,
+    String? color,
+    String? type,
+    int? sortOrder,
+  }) {
+    return Account(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      balance: balance ?? this.balance,
+      color: color ?? this.color,
+      type: type ?? this.type,
+      sortOrder: sortOrder ?? this.sortOrder,
+    );
+  }
 
   Map<String, dynamic> toMap() => {
     'id': id,
@@ -23,6 +49,7 @@ class Account {
     'balance': balance,
     'color': color,
     'type': type,
+    'sortOrder': sortOrder,
   };
 
   factory Account.fromMap(Map<dynamic, dynamic> map) {
@@ -32,6 +59,7 @@ class Account {
       balance: (map['balance'] ?? 0).toDouble(),
       color: map['color'] ?? '#10B981',
       type: map['type'] ?? 'CASH',
+      sortOrder: (map['sortOrder'] as num?)?.toInt() ?? 9999,
     );
   }
 }
@@ -50,7 +78,10 @@ class AccountsNotifier extends Notifier<List<Account>> {
       return [];
     }
     final box = Hive.box(_boxName);
-    final accounts = box.values.map((e) => Account.fromMap(Map<String, dynamic>.from(e))).toList();
+    final accounts = box.values
+        .map((e) => Account.fromMap(Map<String, dynamic>.from(e)))
+        .toList()
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
     
     if (accounts.isEmpty) {
       Future.microtask(() => _preseedOrSyncFromTransactions());
@@ -82,6 +113,7 @@ class AccountsNotifier extends Notifier<List<Account>> {
       balance: 0.0,
       color: '#10B981',
       type: 'CASH',
+      sortOrder: 0,
     );
     await box.put(defaultAccount.id, defaultAccount.toMap());
     state = [defaultAccount];
@@ -90,11 +122,48 @@ class AccountsNotifier extends Notifier<List<Account>> {
   Future<void> addAccount(String name, double balance, String color, String type) async {
     final box = Hive.box(_boxName);
     final id = const Uuid().v4();
-    final newAccount = Account(id: id, name: name, balance: balance, color: color, type: type);
+    final nextOrder = state.isEmpty
+        ? 0
+        : state.map((a) => a.sortOrder == 9999 ? state.length : a.sortOrder).reduce((a, b) => a > b ? a : b) + 1;
+    final newAccount = Account(
+      id: id,
+      name: name,
+      balance: balance,
+      color: color,
+      type: type,
+      sortOrder: nextOrder,
+    );
     
     // Local first
     await box.put(id, newAccount.toMap());
     state = [...state, newAccount];
+  }
+
+  Future<void> reorderAccounts(int oldIndex, int newIndex) async {
+    if (oldIndex == newIndex ||
+        oldIndex < 0 ||
+        newIndex < 0 ||
+        oldIndex >= state.length ||
+        newIndex >= state.length) {
+      return;
+    }
+
+    final updatedList = List<Account>.from(state);
+    final movedItem = updatedList.removeAt(oldIndex);
+    updatedList.insert(newIndex, movedItem);
+
+    final box = Hive.box(_boxName);
+    final Map<String, dynamic> boxUpdates = {};
+    final List<Account> reindexed = [];
+
+    for (int i = 0; i < updatedList.length; i++) {
+      final acc = updatedList[i].copyWith(sortOrder: i);
+      reindexed.add(acc);
+      boxUpdates[acc.id] = acc.toMap();
+    }
+
+    state = reindexed;
+    await box.putAll(boxUpdates);
   }
 
   Future<void> updateBalance(String accountId, double newBalance) async {
