@@ -76,43 +76,4 @@ class NotificationService {
 
     await _notificationsPlugin.show(999, title, body, notificationDetails);
   }
-
-  static Future<void> showQuickEntryNotification({String? savedText}) async {
-    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
-      'quick_entry_channel_v3',
-      'Quick Expense Entry',
-      channelDescription: 'Always-on notification for quick expense entry',
-      importance: Importance.defaultImportance,
-      priority: Priority.defaultPriority,
-      ongoing: true,
-      autoCancel: false,
-      playSound: false,
-      enableVibration: false,
-      showWhen: false,
-      category: AndroidNotificationCategory.service,
-      actions: [
-        const AndroidNotificationAction(
-          'quick_entry_send',
-          'Add Expense',
-          icon: DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
-          inputs: [
-            AndroidNotificationActionInput(
-              label: 'e.g. cha 20, rickshaw 50',
-            ),
-          ],
-        ),
-      ],
-    );
-
-    final NotificationDetails notificationDetails = NotificationDetails(
-      android: androidDetails,
-    );
-
-    await _notificationsPlugin.show(
-      9999,
-      'Quick Add',
-      savedText ?? 'Type your expense (e.g. cha 20) and hit send',
-      notificationDetails,
-    );
-  }
 }

@@ -109,6 +109,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           double totalSpent = 0;
           double totalIncome = 0;
           for (var t in filteredItems) {
+            if (t.isTransfer) continue;
             if (t.type == TransactionType.expense) totalSpent += t.amount;
             if (t.type == TransactionType.income) totalIncome += t.amount;
           }
@@ -721,39 +722,45 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
     final catName = t.category.trim().toLowerCase();
     
-    dynamic matchingCat;
-    try {
-      matchingCat = categories.firstWhere(
-        (c) => c.name.trim().toLowerCase() == catName && c.isIncome == isIncome
-      );
-    } catch (_) {}
-
-    if (matchingCat != null) {
-      // ignore: non_const_argument_for_const_parameter
-      iconData = IconData(matchingCat.iconCodePoint, fontFamily: 'MaterialIcons');
-      iconColor = Color(matchingCat.colorValue);
-      bgColor = iconColor.withValues(alpha: 0.1);
+    if (t.isTransfer) {
+      iconData = Icons.swap_horiz_rounded;
+      iconColor = const Color(0xFF6366F1);
+      bgColor = const Color(0xFF6366F1).withValues(alpha: 0.1);
     } else {
-      if (catName.contains('food') || catName.contains('eat') || catName.contains('restaurant')) {
-        iconData = Icons.restaurant;
-        iconColor = Colors.orange[600]!;
-        bgColor = Colors.orange[100]!;
-      } else if (catName.contains('transport') || catName.contains('bus') || catName.contains('bike') || catName.contains('uber')) {
-        iconData = Icons.commute;
-        iconColor = Colors.grey[600]!;
-        bgColor = Colors.grey[100]!;
-      } else if (catName.contains('shop') || catName.contains('buy') || catName.contains('apple')) {
-        iconData = Icons.shopping_bag;
-        iconColor = Colors.blue[600]!;
-        bgColor = Colors.blue[100]!;
-      } else if (catName.contains('sub') || catName.contains('movie') || catName.contains('netflix')) {
-        iconData = Icons.movie;
-        iconColor = Colors.purple[600]!;
-        bgColor = Colors.purple[100]!;
-      } else if (isIncome) {
-        iconData = Icons.payments;
-        iconColor = theme.colorScheme.secondary;
-        bgColor = theme.colorScheme.secondaryContainer;
+      dynamic matchingCat;
+      try {
+        matchingCat = categories.firstWhere(
+          (c) => c.name.trim().toLowerCase() == catName && c.isIncome == isIncome
+        );
+      } catch (_) {}
+
+      if (matchingCat != null) {
+        // ignore: non_const_argument_for_const_parameter
+        iconData = IconData(matchingCat.iconCodePoint, fontFamily: 'MaterialIcons');
+        iconColor = Color(matchingCat.colorValue);
+        bgColor = iconColor.withValues(alpha: 0.1);
+      } else {
+        if (catName.contains('food') || catName.contains('eat') || catName.contains('restaurant')) {
+          iconData = Icons.restaurant;
+          iconColor = Colors.orange[600]!;
+          bgColor = Colors.orange[100]!;
+        } else if (catName.contains('transport') || catName.contains('bus') || catName.contains('bike') || catName.contains('uber')) {
+          iconData = Icons.commute;
+          iconColor = Colors.grey[600]!;
+          bgColor = Colors.grey[100]!;
+        } else if (catName.contains('shop') || catName.contains('buy') || catName.contains('apple')) {
+          iconData = Icons.shopping_bag;
+          iconColor = Colors.blue[600]!;
+          bgColor = Colors.blue[100]!;
+        } else if (catName.contains('sub') || catName.contains('movie') || catName.contains('netflix')) {
+          iconData = Icons.movie;
+          iconColor = Colors.purple[600]!;
+          bgColor = Colors.purple[100]!;
+        } else if (isIncome) {
+          iconData = Icons.payments;
+          iconColor = theme.colorScheme.secondary;
+          bgColor = theme.colorScheme.secondaryContainer;
+        }
       }
     }
 
@@ -867,53 +874,57 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) {
-        return Container(
-          decoration: BoxDecoration(
-            color: theme.cardTheme.color,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding: const EdgeInsets.symmetric(vertical: 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: Icon(Icons.receipt_long_rounded, color: theme.colorScheme.primary),
-                title: const Text('View Receipt'),
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => TransactionReceiptScreen(
-                        transaction: t,
-                        currencySymbol: ref.read(currencyProvider).symbol,
-                      ),
-                    ),
-                  );
-                },
+        return Material(
+          color: theme.cardTheme.color ?? theme.colorScheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          clipBehavior: Clip.antiAlias,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    leading: Icon(Icons.receipt_long_rounded, color: theme.colorScheme.primary),
+                    title: const Text('View Receipt'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => TransactionReceiptScreen(
+                            transaction: t,
+                            currencySymbol: ref.read(currencyProvider).symbol,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  ListTile(
+                    leading: Icon(Icons.edit_outlined, color: theme.colorScheme.secondary),
+                    title: const Text('Edit Transaction'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => AddTransactionScreen(existingTransaction: t),
+                        ),
+                      );
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.delete_outline, color: Colors.red),
+                    title: const Text('Delete Transaction', style: TextStyle(color: Colors.red)),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _showDeleteDialog(t);
+                    },
+                  ),
+                ],
               ),
-              ListTile(
-                leading: Icon(Icons.edit_outlined, color: theme.colorScheme.secondary),
-                title: const Text('Edit Transaction'),
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => AddTransactionScreen(existingTransaction: t),
-                    ),
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.delete_outline, color: Colors.red),
-                title: const Text('Delete Transaction', style: TextStyle(color: Colors.red)),
-                onTap: () {
-                  Navigator.pop(context);
-                  _showDeleteDialog(t);
-                },
-              ),
-            ],
+            ),
           ),
         );
       },

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -68,6 +69,7 @@ class AppLogger {
   static String currentRouteName = 'Splash';
   static File? _logFile;
   static bool _isInitialized = false;
+  static Future<void> _writeChain = Future<void>.value();
 
   /// Initialize file logger and diagnostic storage
   static Future<void> initialize() async {
@@ -295,12 +297,16 @@ class AppLogger {
     return s.length > 40 ? '${s.substring(0, 40)}...' : s;
   }
 
-  static Future<void> _appendToFile(String text) async {
-    try {
-      if (_logFile != null) {
-        await _logFile!.writeAsString('$text\n', mode: FileMode.append, flush: false);
-      }
-    } catch (_) {}
+  static Future<void> _appendToFile(String text) {
+    _writeChain = _writeChain.then((_) async {
+      try {
+        if (_logFile != null) {
+          final bytes = utf8.encode('$text\n');
+          await _logFile!.writeAsBytes(bytes, mode: FileMode.append, flush: true);
+        }
+      } catch (_) {}
+    });
+    return _writeChain;
   }
 
   /// Retrieve current logs (memory buffer + persistent crash logs)
@@ -308,9 +314,29 @@ class AppLogger {
     final memoryLogs = _breadcrumbs.map((b) => b.toString()).join('\n');
     try {
       if (_logFile != null && await _logFile!.exists()) {
-        final content = await _logFile!.readAsString();
-        if (content.trim().isNotEmpty) {
-          return '$content\n--- RECENT IN-MEMORY EVENTS ---\n$memoryLogs';
+        final rawBytes = await _logFile!.readAsBytes();
+        if (rawBytes.isNotEmpty) {
+          String content;
+          bool hadMalformedBytes = false;
+          try {
+            content = utf8.decode(rawBytes);
+          } on FormatException {
+            hadMalformedBytes = true;
+            content = utf8.decode(rawBytes, allowMalformed: true);
+          }
+
+          // Auto-heal any previously corrupted UTF-8 bytes in the log file
+          if (hadMalformedBytes) {
+            _writeChain = _writeChain.then((_) async {
+              try {
+                await _logFile!.writeAsBytes(utf8.encode(content), flush: true);
+              } catch (_) {}
+            });
+          }
+
+          if (content.trim().isNotEmpty) {
+            return '$content\n--- RECENT IN-MEMORY EVENTS ---\n$memoryLogs';
+          }
         }
       }
     } catch (e) {
@@ -322,11 +348,14 @@ class AppLogger {
   /// Clear log file and breadcrumbs
   static Future<void> clearLogs() async {
     _breadcrumbs.clear();
-    try {
-      if (_logFile != null && await _logFile!.exists()) {
-        await _logFile!.writeAsString('');
-      }
-    } catch (_) {}
+    _writeChain = _writeChain.then((_) async {
+      try {
+        if (_logFile != null && await _logFile!.exists()) {
+          await _logFile!.writeAsBytes(const [], flush: true);
+        }
+      } catch (_) {}
+    });
+    await _writeChain;
     logInfo('🧹 Logs cleared.');
   }
 }

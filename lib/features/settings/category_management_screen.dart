@@ -46,7 +46,7 @@ class _CategoryManagementScreenState extends ConsumerState<CategoryManagementScr
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           color: theme.colorScheme.onSurface,
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.maybePop(context),
         ),
         centerTitle: true,
         title: Text('MANAGE CATEGORIES', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),

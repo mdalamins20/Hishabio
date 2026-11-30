@@ -105,7 +105,7 @@ class _AddNoteScreenState extends ConsumerState<AddNoteScreen> {
     final content = jsonEncode(_quillController.document.toDelta().toJson());
 
     if (title.isEmpty && plainText.isEmpty) {
-      Navigator.pop(context);
+      Navigator.maybePop(context);
       return;
     }
 
@@ -122,7 +122,7 @@ class _AddNoteScreenState extends ConsumerState<AddNoteScreen> {
     );
 
     ref.read(notesProvider.notifier).addOrUpdateNote(note);
-    Navigator.pop(context);
+    Navigator.maybePop(context);
   }
 
   Color _hexToColor(BuildContext context, String hexString) {

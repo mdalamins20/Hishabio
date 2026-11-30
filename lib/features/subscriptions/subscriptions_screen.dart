@@ -30,7 +30,7 @@ class SubscriptionsScreen extends ConsumerWidget {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           color: isDark ? AppTheme.onPrimary : AppTheme.primaryColor,
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.maybePop(context),
         ),
         centerTitle: true,
         title: Text('SUBSCRIPTIONS', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: isDark ? Colors.white.withValues(alpha: 0.5) : Colors.black26)),
@@ -161,7 +161,9 @@ class SubscriptionsScreen extends ConsumerWidget {
     String selectedFrequency = 'Monthly';
     String selectedCategory = 'Entertainment';
     
-    final accounts = ref.read(accountsProvider);
+    final rawAccounts = ref.read(accountsProvider);
+    final seenIds = <String>{};
+    final accounts = rawAccounts.where((a) => seenIds.add(a.id)).toList();
     String? selectedAccountId = accounts.isNotEmpty ? accounts.first.id : null;
 
     showModalBottomSheet(
@@ -298,7 +300,10 @@ class SubscriptionsScreen extends ConsumerWidget {
                       hint: Text(context.tr('wallet')),
                       items: accounts.map((account) => DropdownMenuItem(
                         value: account.id,
-                        child: Text('${account.name} (Bal: ${NumberFormat('#,##0').format(account.balance)})'),
+                        child: Text(
+                          '${account.name} (${ref.read(currencyProvider).symbol}${NumberFormat('#,##0.##').format(account.balance)})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       )).toList(),
                       onChanged: (val) => setModalState(() => selectedAccountId = val),
                     ),
@@ -361,7 +366,7 @@ class SubscriptionsScreen extends ConsumerWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context), 
+            onPressed: () => Navigator.maybePop(context), 
             child: Text(context.tr('cancel'))
           ),
           TextButton(

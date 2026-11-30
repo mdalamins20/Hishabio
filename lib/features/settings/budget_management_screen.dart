@@ -61,12 +61,12 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
     
     // Calculate last month spending
     double lastMonthSpent = transactions
-        .where((t) => t.date.month == (now.month == 1 ? 12 : now.month - 1) && t.date.year == (now.month == 1 ? now.year - 1 : now.year) && t.type == TransactionType.expense)
+        .where((t) => !t.isTransfer && t.date.month == (now.month == 1 ? 12 : now.month - 1) && t.date.year == (now.month == 1 ? now.year - 1 : now.year) && t.type == TransactionType.expense)
         .fold(0.0, (sum, t) => sum + t.amount);
         
     // Calculate this month income
     double thisMonthIncome = transactions
-        .where((t) => t.date.month == now.month && t.date.year == now.year && t.type == TransactionType.income)
+        .where((t) => !t.isTransfer && t.date.month == now.month && t.date.year == now.year && t.type == TransactionType.income)
         .fold(0.0, (sum, t) => sum + t.amount);
         
     // Projected savings
@@ -87,21 +87,23 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
         title: Text('BUDGET MANAGEMENT', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),
 
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        physics: const BouncingScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildMonthlyOverview(totalBudget, totalSpent, savingsGoal, remaining, currency.symbol, theme),
-            const SizedBox(height: 16),
-            _buildQuickActions(context, expenseCategories, totalSpent, lastMonthSpent, theme),
-            const SizedBox(height: 24),
-            _buildCategoryBudgets(context, budgets, allCategories, transactions, now, currency.symbol, theme),
-            const SizedBox(height: 24),
-            _buildInsights(savedPercent, projectedSavings, currency.symbol, theme),
-            const SizedBox(height: 100),
-          ],
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          physics: const BouncingScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildMonthlyOverview(totalBudget, totalSpent, savingsGoal, remaining, currency.symbol, theme),
+              const SizedBox(height: 16),
+              _buildQuickActions(context, expenseCategories, totalSpent, lastMonthSpent, theme),
+              const SizedBox(height: 24),
+              _buildCategoryBudgets(context, budgets, allCategories, transactions, now, currency.symbol, theme),
+              const SizedBox(height: 24),
+              _buildInsights(savedPercent, projectedSavings, currency.symbol, theme),
+            ],
+          ),
         ),
       ),
     );
@@ -256,12 +258,13 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
         const SizedBox(height: 16),
         GridView.builder(
           shrinkWrap: true,
+          padding: EdgeInsets.zero,
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
             crossAxisSpacing: 16,
             mainAxisSpacing: 16,
-            childAspectRatio: 0.85,
+            childAspectRatio: 1.1,
           ),
           itemCount: budgets.length + 1,
           itemBuilder: (context, index) {
@@ -384,23 +387,17 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
       onTap: () => _showBudgetDialog(context, ref, allCategories.where((c) => !c.isIncome).toList(), theme),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.transparent,
+          color: theme.cardTheme.color,
+          border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6)),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5), style: BorderStyle.none),
         ),
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: theme.colorScheme.outlineVariant, style: BorderStyle.solid), // Should be dashed but flutter doesn't support dashed borders out of the box easily, using solid.
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.add_circle, color: theme.colorScheme.onSurfaceVariant, size: 36),
-              const SizedBox(height: 8),
-              Text('Add Category', style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.bold)),
-            ],
-          ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.add_circle, color: theme.colorScheme.onSurfaceVariant, size: 32),
+            const SizedBox(height: 8),
+            Text('Add Category', style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.bold, fontSize: 13)),
+          ],
         ),
       ),
     );
@@ -510,10 +507,11 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
-                    value: selectedCategoryId,
+                    value: categories.any((c) => c.id == selectedCategoryId) ? selectedCategoryId : null,
                     isExpanded: true,
+                    hint: const Text('Select Category'),
                     dropdownColor: theme.cardTheme.color,
-                    items: categories.map<DropdownMenuItem<String>>((c) => DropdownMenuItem(
+                    items: {for (final c in categories) c.id: c}.values.map<DropdownMenuItem<String>>((c) => DropdownMenuItem(
                       value: c.id,
                       child: Row(
                         children: [

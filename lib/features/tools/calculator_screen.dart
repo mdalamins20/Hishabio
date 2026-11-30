@@ -130,14 +130,18 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   }
 
   Widget _buildAppBar(bool isDark) {
+    final canPop = Navigator.canPop(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8),
       child: Row(
         children: [
-          IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: Icon(Icons.arrow_back_ios_new_rounded, color: isDark ? Colors.white70 : Colors.black87, size: 20),
-          ),
+          if (canPop)
+            IconButton(
+              onPressed: () => Navigator.maybePop(context),
+              icon: Icon(Icons.arrow_back_ios_new_rounded, color: isDark ? Colors.white70 : Colors.black87, size: 20),
+            )
+          else
+            const SizedBox(width: 40),
           const Spacer(),
           Text(
             'CALCULATOR',
@@ -285,13 +289,13 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) {
-        return Container(
+        return SizedBox(
           height: MediaQuery.of(context).size.height * 0.6,
-          decoration: BoxDecoration(
+          child: Material(
             color: isDark ? const Color(0xFF1E293B) : Colors.white,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: Column(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
             children: [
               const SizedBox(height: 16),
               Container(
@@ -358,6 +362,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                       ),
               ),
             ],
+          ),
           ),
         );
       },

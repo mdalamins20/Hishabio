@@ -370,7 +370,7 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           color: theme.appBarTheme.iconTheme?.color ?? theme.colorScheme.onSurface,
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.maybePop(context),
         ),
         centerTitle: true,
         title: Text(

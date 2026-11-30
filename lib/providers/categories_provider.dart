@@ -25,7 +25,10 @@ class CategoriesNotifier extends Notifier<List<CategoryModel>> {
   Future<void> addCategory(CategoryModel category) async {
     final box = Hive.box<CategoryModel>(_boxName);
     await box.put(category.id, category);
-    state = [...state, category];
+    state = [
+      ...state.where((cat) => cat.id != category.id),
+      category,
+    ];
   }
 
   Future<void> updateCategory(CategoryModel category) async {

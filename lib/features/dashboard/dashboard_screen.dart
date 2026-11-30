@@ -72,12 +72,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final prefs = await SharedPreferences.getInstance();
     final savedOrder = prefs.getStringList('tools_order');
     final allTools = [
-      ToolItem(id: 'loans', icon: Icons.handshake_rounded, labelKey: 'loans', defaultLabel: 'Debits', color: AppTheme.primaryColor, screen: const LoansScreen()),
-      ToolItem(id: 'savings', icon: Icons.savings_rounded, labelKey: 'savings', defaultLabel: 'Savings', color: AppTheme.primaryColor, screen: const SavingsGoalsScreen()),
-      ToolItem(id: 'subscriptions', icon: Icons.subscriptions_rounded, labelKey: 'subscriptions', defaultLabel: 'Subscriptions', color: AppTheme.primaryColor, screen: const SubscriptionsScreen()),
-      ToolItem(id: 'budgets', icon: Icons.pie_chart_rounded, labelKey: 'budgets', defaultLabel: 'Budgets', color: AppTheme.primaryColor, screen: const BudgetManagementScreen()),
-      ToolItem(id: 'split_bill', icon: Icons.groups_rounded, labelKey: 'split_bill', defaultLabel: 'Split Bill', color: AppTheme.primaryColor, screen: const SplitBillScreen()),
-      ToolItem(id: 'transfer', icon: Icons.swap_horiz_rounded, labelKey: 'transfer', defaultLabel: 'Transfer', color: AppTheme.primaryColor, screen: const BalanceTransferScreen()),
+      ToolItem(id: 'loans', icon: Icons.handshake_rounded, labelKey: 'loans', defaultLabel: 'Debits', color: const Color(0xFFD97706), screen: const LoansScreen()),
+      ToolItem(id: 'savings', icon: Icons.savings_rounded, labelKey: 'savings', defaultLabel: 'Savings', color: const Color(0xFF059669), screen: const SavingsGoalsScreen()),
+      ToolItem(id: 'subscriptions', icon: Icons.subscriptions_rounded, labelKey: 'subscriptions', defaultLabel: 'Subscriptions', color: const Color(0xFF6366F1), screen: const SubscriptionsScreen()),
+      ToolItem(id: 'budgets', icon: Icons.pie_chart_rounded, labelKey: 'budgets', defaultLabel: 'Budgets', color: const Color(0xFF0284C7), screen: const BudgetManagementScreen()),
+      ToolItem(id: 'split_bill', icon: Icons.groups_rounded, labelKey: 'split_bill', defaultLabel: 'Split Bill', color: const Color(0xFF2563EB), screen: const SplitBillScreen()),
+      ToolItem(id: 'transfer', icon: Icons.swap_horiz_rounded, labelKey: 'transfer', defaultLabel: 'Transfer', color: const Color(0xFF0D9488), screen: const BalanceTransferScreen()),
     ];
 
     if (savedOrder != null && savedOrder.isNotEmpty) {
@@ -269,6 +269,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 double expense = 0;
                 final displayTxs = filtered.isNotEmpty ? filtered : allTransactions;
                 for (var t in displayTxs) {
+                  if (t.isTransfer) continue;
                   if (t.type == TransactionType.income) {
                     income += t.amount;
                   } else {
@@ -321,27 +322,27 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       margin: const EdgeInsets.symmetric(horizontal: 20),
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: theme.colorScheme.primaryContainer, 
+        color: theme.colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
             color: theme.colorScheme.shadow.withValues(alpha: 0.1),
-            blurRadius: 16, 
-            offset: const Offset(0, 8)
+            blurRadius: 16,
+            offset: const Offset(0, 8),
           )
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          const Text(
             'TOTAL BALANCE',
             style: TextStyle(
-              color: theme.colorScheme.onPrimaryContainer,
+              color: Colors.white70,
               fontSize: 12,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.6,
-              fontFamily: 'Inter'
+              fontFamily: 'Inter',
             ),
           ),
           const SizedBox(height: 8),
@@ -350,12 +351,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             alignment: Alignment.centerLeft,
             child: Text(
               '$currencySymbol${NumberFormat('#,##0.00').format(balance)}',
-              style: TextStyle(
-                color: theme.colorScheme.onPrimaryContainer, 
-                fontSize: 40, 
-                fontWeight: FontWeight.w700, 
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 40,
+                fontWeight: FontWeight.w700,
                 letterSpacing: -0.8,
-                fontFamily: 'Inter'
+                fontFamily: 'Inter',
               ),
             ),
           ),
@@ -369,10 +370,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       width: 32,
                       height: 32,
                       decoration: BoxDecoration(
-                        color: AppTheme.secondaryColor.withValues(alpha: 0.2), 
-                        shape: BoxShape.circle
+                        color: Colors.white.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.arrow_downward_rounded, color: AppTheme.secondaryColor, size: 16),
+                      child: const Icon(Icons.arrow_downward_rounded, color: Color(0xFF4ADE80), size: 16),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -381,8 +382,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         children: [
                           const Text('INCOME', style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold)),
                           Text(
-                            '+$currencySymbol${NumberFormat('#,##0').format(income)}', 
-                            style: const TextStyle(color: AppTheme.secondaryContainer, fontSize: 14, fontWeight: FontWeight.w600, fontFamily: 'Inter'),
+                            '+$currencySymbol${NumberFormat('#,##0').format(income)}',
+                            style: const TextStyle(color: Color(0xFF4ADE80), fontSize: 15, fontWeight: FontWeight.w700, fontFamily: 'Inter'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -399,10 +400,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       width: 32,
                       height: 32,
                       decoration: BoxDecoration(
-                        color: AppTheme.error.withValues(alpha: 0.2), 
-                        shape: BoxShape.circle
+                        color: Colors.white.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.arrow_upward_rounded, color: AppTheme.error, size: 16),
+                      child: const Icon(Icons.arrow_upward_rounded, color: Color(0xFFFF7B7B), size: 16),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -411,8 +412,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         children: [
                           const Text('EXPENSE', style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold)),
                           Text(
-                            '-$currencySymbol${NumberFormat('#,##0').format(expense)}', 
-                            style: const TextStyle(color: AppTheme.errorContainer, fontSize: 14, fontWeight: FontWeight.w600, fontFamily: 'Inter'),
+                            '-$currencySymbol${NumberFormat('#,##0').format(expense)}',
+                            style: const TextStyle(color: Color(0xFFFF7B7B), fontSize: 15, fontWeight: FontWeight.w700, fontFamily: 'Inter'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -537,7 +538,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       color: theme.colorScheme.surfaceContainer,
                       borderRadius: BorderRadius.circular(16),
                     ),
-                    child: Icon(tool.icon, color: theme.colorScheme.primary, size: 24),
+                    child: Icon(tool.icon, color: tool.color, size: 26),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -554,6 +555,48 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ),
       ],
     );
+  }
+
+  Color _getAccountColor(Account account) {
+    final name = account.name.toLowerCase();
+    final type = account.type.toUpperCase();
+    if (name.contains('nagad') || name.contains('nogod') || type.contains('NAGAD')) {
+      return const Color(0xFFF7941D);
+    } else if (name.contains('rocket') || type.contains('ROCKET')) {
+      return const Color(0xFF8C3494);
+    } else if (name.contains('upay') || type.contains('UPAY')) {
+      return const Color(0xFF005696);
+    } else if (name.contains('bkash') || type.contains('BKASH')) {
+      return const Color(0xFFE2136E);
+    } else if (name.contains('bank') || type.contains('BANK')) {
+      return const Color(0xFF2563EB);
+    } else if (name.contains('card') || type.contains('CARD')) {
+      return const Color(0xFF7C3AED);
+    } else if (name.contains('cash') || type.contains('CASH')) {
+      return const Color(0xFF059669);
+    }
+    try {
+      final cleanHex = account.color.replaceAll('#', '');
+      if (cleanHex.length == 6) {
+        return Color(int.parse('0xFF$cleanHex'));
+      }
+    } catch (_) {}
+    return const Color(0xFF0284C7);
+  }
+
+  IconData _getAccountIcon(Account account) {
+    final name = account.name.toLowerCase();
+    final type = account.type.toUpperCase();
+    if (name.contains('bkash') || name.contains('nagad') || name.contains('nogod') || name.contains('rocket') || type.contains('MFS')) {
+      return Icons.phone_android_rounded;
+    } else if (name.contains('bank') || type.contains('BANK')) {
+      return Icons.account_balance_rounded;
+    } else if (name.contains('card') || type.contains('CARD')) {
+      return Icons.credit_card_rounded;
+    } else if (name.contains('cash') || type.contains('CASH')) {
+      return Icons.payments_rounded;
+    }
+    return Icons.account_balance_wallet_rounded;
   }
 
   Widget _buildMyWallets(BuildContext context, ThemeData theme, String currencySymbol) {
@@ -588,6 +631,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 itemCount: accounts.length,
                 itemBuilder: (context, index) {
                   final account = accounts[index];
+                  final walletColor = _getAccountColor(account);
+                  final walletIcon = _getAccountIcon(account);
+
                   return Container(
                     width: 200,
                     margin: const EdgeInsets.only(right: 16),
@@ -608,8 +654,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             Container(
                               width: 32,
                               height: 32,
-                              decoration: BoxDecoration(color: theme.colorScheme.primary.withValues(alpha: 0.1), shape: BoxShape.circle),
-                              child: Icon(Icons.account_balance_wallet, color: theme.colorScheme.primary, size: 16),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.surfaceContainer,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(walletIcon, color: walletColor, size: 17),
                             ),
                             const SizedBox(width: 8),
                             Expanded(child: Text(account.name, style: TextStyle(fontWeight: FontWeight.bold, overflow: TextOverflow.ellipsis, color: theme.colorScheme.onSurface))),
@@ -682,35 +731,41 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               Color iconColor = theme.colorScheme.primary;
               Color bgColor = theme.colorScheme.primary.withValues(alpha: 0.1);
 
-              final categoryModel = categories.where((c) => c.id == t.category || c.name.toLowerCase() == t.category.toLowerCase()).firstOrNull;
-
-              if (categoryModel != null) {
-                // ignore: non_const_argument_for_const_parameter
-                iconData = IconData(categoryModel.iconCodePoint, fontFamily: 'MaterialIcons');
-                iconColor = Color(categoryModel.colorValue);
-                bgColor = iconColor.withValues(alpha: 0.1);
+              if (t.isTransfer) {
+                iconData = Icons.swap_horiz_rounded;
+                iconColor = const Color(0xFF6366F1);
+                bgColor = const Color(0xFF6366F1).withValues(alpha: 0.1);
               } else {
-                final cat = t.category.toLowerCase();
-                if (cat.contains('food') || cat.contains('eat') || cat.contains('restaurant')) {
-                  iconData = Icons.restaurant;
-                  iconColor = Colors.orange[600]!;
-                  bgColor = Colors.orange[100]!;
-                } else if (cat.contains('transport') || cat.contains('bus') || cat.contains('bike') || cat.contains('uber')) {
-                  iconData = Icons.commute;
-                  iconColor = Colors.grey[600]!;
-                  bgColor = Colors.grey[100]!;
-                } else if (cat.contains('shop') || cat.contains('buy') || cat.contains('apple')) {
-                  iconData = Icons.shopping_bag;
-                  iconColor = Colors.blue[600]!;
-                  bgColor = Colors.blue[100]!;
-                } else if (cat.contains('sub') || cat.contains('movie') || cat.contains('netflix')) {
-                  iconData = Icons.movie;
-                  iconColor = Colors.purple[600]!;
-                  bgColor = Colors.purple[100]!;
-                } else if (isIncome) {
-                  iconData = Icons.payments;
-                  iconColor = theme.colorScheme.secondary;
-                  bgColor = theme.colorScheme.secondaryContainer;
+                final categoryModel = categories.where((c) => c.id == t.category || c.name.toLowerCase() == t.category.toLowerCase()).firstOrNull;
+
+                if (categoryModel != null) {
+                  // ignore: non_const_argument_for_const_parameter
+                  iconData = IconData(categoryModel.iconCodePoint, fontFamily: 'MaterialIcons');
+                  iconColor = Color(categoryModel.colorValue);
+                  bgColor = iconColor.withValues(alpha: 0.1);
+                } else {
+                  final cat = t.category.toLowerCase();
+                  if (cat.contains('food') || cat.contains('eat') || cat.contains('restaurant')) {
+                    iconData = Icons.restaurant;
+                    iconColor = Colors.orange[600]!;
+                    bgColor = Colors.orange[100]!;
+                  } else if (cat.contains('transport') || cat.contains('bus') || cat.contains('bike') || cat.contains('uber')) {
+                    iconData = Icons.commute;
+                    iconColor = Colors.grey[600]!;
+                    bgColor = Colors.grey[100]!;
+                  } else if (cat.contains('shop') || cat.contains('buy') || cat.contains('apple')) {
+                    iconData = Icons.shopping_bag;
+                    iconColor = Colors.blue[600]!;
+                    bgColor = Colors.blue[100]!;
+                  } else if (cat.contains('sub') || cat.contains('movie') || cat.contains('netflix')) {
+                    iconData = Icons.movie;
+                    iconColor = Colors.purple[600]!;
+                    bgColor = Colors.purple[100]!;
+                  } else if (isIncome) {
+                    iconData = Icons.payments;
+                    iconColor = theme.colorScheme.secondary;
+                    bgColor = theme.colorScheme.secondaryContainer;
+                  }
                 }
               }
 

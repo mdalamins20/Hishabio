@@ -287,9 +287,14 @@ class _SavingsGoalsScreenState extends ConsumerState<SavingsGoalsScreen> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) {
-          final accounts = ref.watch(accountsProvider);
-          if (accounts.isNotEmpty && selectedAccountId == null) {
+          final rawAccounts = ref.watch(accountsProvider);
+          final seenIds = <String>{};
+          final accounts = rawAccounts.where((a) => seenIds.add(a.id)).toList();
+          final currencySymbol = ref.read(currencyProvider).symbol;
+          if (accounts.isNotEmpty && (selectedAccountId == null || !accounts.any((a) => a.id == selectedAccountId))) {
             selectedAccountId = accounts.first.id;
+          } else if (accounts.isEmpty) {
+            selectedAccountId = null;
           }
 
           return AlertDialog(
@@ -306,11 +311,15 @@ class _SavingsGoalsScreenState extends ConsumerState<SavingsGoalsScreen> {
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
                   initialValue: selectedAccountId,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'From Wallet', prefixIcon: Icon(Icons.account_balance_wallet)),
                   items: accounts.map((account) {
                     return DropdownMenuItem(
                       value: account.id,
-                      child: Text(account.name),
+                      child: Text(
+                        '${account.name} ($currencySymbol${NumberFormat('#,##0.##').format(account.balance)})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     );
                   }).toList(),
                   onChanged: (value) => setDialogState(() => selectedAccountId = value),
