@@ -1,32 +1,27 @@
 {
-  "latest_version": "2026.11.30",
-  "latest_version_code": 3,
+  "latest_version": "2026.12.30",
+  "latest_version_code": 4,
   "force_update": true,
-  "released_at": "2026-11-30T12:33:05Z",
+  "released_at": "2026-12-30T09:28:40Z",
   "changelog": [
-    "🛠️ Prevent dropdown assertions, bottom sheet ink errors, and improve dashboard contrast",
-    "✨ Add mandatory zero-cost In-App Auto-Update system with SHA-256 verification",
-    "✨ Add offline native Bengali PDF export and UTF-8 CSV support",
-    "✨ Add drag-and-drop wallet reordering and live balance display in dropdowns",
-    "🛠️ Resolve loan wallet balance sync, contact phone autofill, and Add Loan UI redesign",
-    "✨ Initialize dashboard, settings, and statistics feature screens and state providers",
-    "✅ Bump: versionCode to 2 (version 2026.11.27+2)"
+    "✨ Add Profile Share UI with Gmail invite, Share Code, QR scanner, and View-Only controls",
+    "✨ Add conflict-free Google Drive Family Share engine with AES-256 encryption and Delta-Safe wallet merge"
   ],
   "apks": {
     "arm64-v8a": {
-      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.11.30+3/Hishabio-v2026.11.30-b3-arm64-v8a.apk",
-      "sha256": "753f4d737b6267cbe350db327ef634ab89a2b68bbd415cd5e3a480c841203f0a",
-      "size_mb": 28.82
+      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.12.30+4/Hishabio-v2026.12.30-b4-arm64-v8a.apk",
+      "sha256": "3def39a5f097c43166368b38251d1cfa1b4ac96cd156984a727007a96ca31779",
+      "size_mb": 35.73
     },
     "armeabi-v7a": {
-      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.11.30+3/Hishabio-v2026.11.30-b3-armeabi-v7a.apk",
-      "sha256": "4459b09c22c9aa63fd8f53969e5e1414c7174badc6b1d4938a326d3cf7a1e2ca",
-      "size_mb": 27.03
+      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.12.30+4/Hishabio-v2026.12.30-b4-armeabi-v7a.apk",
+      "sha256": "021f7496f29cc20ba9448d9183e957ddcf8fd440a6d70cc9ccc35300fae37055",
+      "size_mb": 32.48
     },
     "x86_64": {
-      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.11.30+3/Hishabio-v2026.11.30-b3-x86_64.apk",
-      "sha256": "4147824ec2cca1706603cd72a748c50519a2158dd25c6d4059b03bce253e935a",
-      "size_mb": 30.21
+      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.12.30+4/Hishabio-v2026.12.30-b4-x86_64.apk",
+      "sha256": "15422cf54fc13b7fcf340cc684517c939b04e9fd9047df29e45ada483f4a132e",
+      "size_mb": 38.14
     }
   }
 }
