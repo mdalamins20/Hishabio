@@ -328,5 +328,67 @@ void main() {
         throwsA(isA<FormatException>()),
       );
     });
+
+    test('10. GZip + AES-256 Single-Doc compression shrinks payload & verifies joinTokenHash', () {
+      final key = SharedMergeEngine.generateEncryptionKey();
+      final wrongKey = SharedMergeEngine.generateEncryptionKey();
+
+      final largePayload = {
+        'schemaVersion': 1,
+        'profileName': 'Family Real-Time',
+        'collections': {
+          'transactions': List.generate(
+            200,
+            (i) => {
+              'id': 'tx_$i',
+              'title': 'দৈনিক বাজার খরচ #$i',
+              'amount': 250.0 + i,
+              'category': 'Food',
+              'type': 'EXPENSE',
+              'account': 'Cash',
+            },
+          ),
+        },
+        'meta': {},
+      };
+
+      final packed = SharedMergeEngine.encryptCompressedPayload(
+        innerPayload: largePayload,
+        base64Key: key,
+      );
+
+      expect(packed.compression, 'gzip');
+      // 200 transactions (~26 KB JSON) compressed with GZip + AES-256 should be tiny (< 6 KB!)
+      expect(packed.encryptedPayload.length, lessThan(6000));
+      expect(packed.encryptedPayload.contains('বাজার'), isFalse);
+
+      final decoded = SharedMergeEngine.decryptCompressedPayload(
+        encryptedPayload: packed.encryptedPayload,
+        ivBase64: packed.iv,
+        base64Key: key,
+        compression: packed.compression,
+      );
+      expect((decoded['collections']['transactions'] as List).length, 200);
+      expect((decoded['collections']['transactions'] as List)[50]['title'], 'দৈনিক বাজার খরচ #50');
+
+      // Wrong key must fail
+      expect(
+        () => SharedMergeEngine.decryptCompressedPayload(
+          encryptedPayload: packed.encryptedPayload,
+          ivBase64: packed.iv,
+          base64Key: wrongKey,
+          compression: packed.compression,
+        ),
+        throwsA(anything),
+      );
+
+      // Join token hash determinism
+      final h1 = SharedMergeEngine.computeJoinTokenHash(key);
+      final h2 = SharedMergeEngine.computeJoinTokenHash(key);
+      final h3 = SharedMergeEngine.computeJoinTokenHash(wrongKey);
+      expect(h1, equals(h2));
+      expect(h1.length, 64); // SHA-256 hex length
+      expect(h1, isNot(equals(h3)));
+    });
   });
 }

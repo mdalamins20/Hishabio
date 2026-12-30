@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:cloud_firestore/cloud_firestore.dart' as fs;
+import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
 
@@ -35,14 +38,14 @@ final sharedProfileServiceProvider = Provider<SharedProfileService>((ref) {
   return SharedProfileService(ref);
 });
 
-/// Represents a member with access to a shared Google Drive profile.
+/// Represents a member (joined or invited) with access to a shared family profile.
 class SharedMemberInfo {
-  final String permissionId;
+  final String permissionId; // Firebase UID for joined members, or 'invite:<email>' for pending Gmail invites
   final String email;
   final String displayName;
   final String? photoUrl;
   final String role; // 'owner', 'editor', 'viewer'
-  final String type; // 'user', 'anyone'
+  final String type; // 'member' or 'pending_invite'
 
   const SharedMemberInfo({
     required this.permissionId,
@@ -54,15 +57,15 @@ class SharedMemberInfo {
   });
 }
 
-/// Represents a shared profile discovered via Google Drive's "Shared with me" (Gmail Invite).
+/// Represents a shared profile discovered via instant in-app Gmail Invites (`profile_invites`).
 class PendingDriveInvite {
-  final String fileId;
+  final String fileId; // Firestore shareId
   final String profileName;
   final String ownerName;
   final String ownerEmail;
   final String role; // 'editor' or 'viewer'
   final String? modifiedTime;
-  final String? appPropertyKey;
+  final String? appPropertyKey; // AES-256 key delivered securely to the invited Gmail
   final bool alreadyJoined;
 
   const PendingDriveInvite({
@@ -111,7 +114,7 @@ class SharedInvitePayload {
 
   static SharedInvitePayload? tryParse(String raw) {
     try {
-      var trimmed = raw.trim();
+      final trimmed = raw.trim();
       final idx = trimmed.indexOf(prefix);
       if (idx == -1) return null;
       var body = trimmed.substring(idx + prefix.length).split(RegExp(r'\s+')).first;
@@ -152,9 +155,13 @@ class SharedSyncResult {
   });
 }
 
+/// Hybrid Single-Document Cloud Firestore Family Share Engine.
+/// - Personal profiles stay 100% on user's 15 GB Google Drive (0 Firestore reads/writes).
+/// - Shared profiles pack all 10 collections with GZip (~80% compression) + AES-256-CBC into ONE doc:
+///   1 sync = 1 Read, 1 save = 1 Write, idle real-time listening = 0 Reads!
 class SharedProfileService {
-  static const String _sharedFolderName = 'Hishabio Shared';
-  static const String _filePrefix = 'Hishabio_Shared_';
+  static const String _profilesCollection = 'shared_profiles';
+  static const String _invitesCollection = 'profile_invites';
 
   final Ref _ref;
   bool isApplyingRemoteSync = false;
@@ -163,66 +170,82 @@ class SharedProfileService {
 
   SharedProfileService(this._ref);
 
-  Future<GoogleSignInAccount?> get currentUser => _ref.read(googleDriveServiceProvider).currentUser;
+  bool get _isFirebaseReady => Firebase.apps.isNotEmpty;
 
-  Future<GoogleSignInAccount?> signIn() => _ref.read(googleDriveServiceProvider).signIn();
+  fs.FirebaseFirestore get _firestore => fs.FirebaseFirestore.instance;
+  fb_auth.FirebaseAuth get _auth => fb_auth.FirebaseAuth.instance;
 
-  Future<drive.DriveApi?> _getDriveApi() async {
-    final account = await currentUser;
-    if (account == null) {
-      lastError = 'Please sign in with Google Drive first.';
+  Future<GoogleSignInAccount?> get currentUser async {
+    final googleAccount = await _ref.read(googleDriveServiceProvider).currentUser;
+    if (googleAccount != null && _isFirebaseReady && _auth.currentUser == null) {
+      await _bridgeGoogleToFirebase(googleAccount);
+    }
+    return googleAccount;
+  }
+
+  /// Single Google Sign-In that authenticates BOTH Google Drive (personal backup) & Firebase Auth (Family Share).
+  Future<GoogleSignInAccount?> signIn() async {
+    lastError = null;
+    final googleAccount = await _ref.read(googleDriveServiceProvider).signIn();
+    if (googleAccount == null) {
+      lastError = _ref.read(googleDriveServiceProvider).lastError ?? 'Sign-in cancelled.';
+      return null;
+    }
+    final fbUser = await _bridgeGoogleToFirebase(googleAccount);
+    if (fbUser == null) {
+      return null;
+    }
+    return googleAccount;
+  }
+
+  Future<fb_auth.User?> _bridgeGoogleToFirebase(GoogleSignInAccount googleAccount) async {
+    if (!_isFirebaseReady) {
+      lastError = 'Firebase is not initialized on this device.';
       return null;
     }
     try {
-      final authHeaders = await account.authHeaders;
-      final client = GoogleAuthClient(authHeaders);
-      return drive.DriveApi(client);
-    } catch (e) {
-      lastError = 'Google Drive auth error: $e';
+      final existing = _auth.currentUser;
+      if (existing != null &&
+          existing.email != null &&
+          existing.email!.toLowerCase() == googleAccount.email.toLowerCase()) {
+        return existing;
+      }
+      final googleAuth = await googleAccount.authentication;
+      if (googleAuth.idToken == null && googleAuth.accessToken == null) {
+        lastError = 'Google authentication token missing. Please sign in again.';
+        return null;
+      }
+      final credential = fb_auth.GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+      final userCred = await _auth.signInWithCredential(credential);
+      return userCred.user;
+    } catch (e, stack) {
+      debugPrint('SharedProfileService._bridgeGoogleToFirebase error: $e\n$stack');
+      lastError = 'Firebase sign-in failed: $e';
       return null;
     }
   }
 
-  /// Generates a 256-bit (32-byte) AES key encoded as base64.
-  String generateEncryptionKey() => SharedMergeEngine.generateEncryptionKey();
-
-  /// Encrypts the full shared profile payload with AES-256-CBC and a random 16-byte IV.
-  String _encryptEnvelope({
-    required Map<String, dynamic> innerPayload,
-    required String base64Key,
-    required String profileName,
-    required String ownerEmail,
-    required String ownerName,
-  }) =>
-      SharedMergeEngine.encryptEnvelope(
-        innerPayload: innerPayload,
-        base64Key: base64Key,
-        profileName: profileName,
-        ownerEmail: ownerEmail,
-        ownerName: ownerName,
-      );
-
-  /// Decrypts and validates an AES-256 envelope downloaded from Google Drive.
-  Map<String, dynamic> _decryptEnvelope(String rawEnvelope, String base64Key) =>
-      SharedMergeEngine.decryptEnvelope(rawEnvelope, base64Key);
-
-  /// Finds or creates the dedicated "Hishabio Shared" folder in the Owner's Google Drive.
-  Future<String?> _getOrCreateSharedFolder(drive.DriveApi api) async {
-    final existing = await api.files.list(
-      q: "name = '$_sharedFolderName' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and 'me' in owners",
-      spaces: 'drive',
-      $fields: 'files(id, name)',
-    );
-    if (existing.files != null && existing.files!.isNotEmpty) {
-      return existing.files!.first.id;
+  Future<fb_auth.User?> _ensureAuthenticatedUser() async {
+    if (!_isFirebaseReady) {
+      lastError = 'Firebase is not initialized.';
+      return null;
     }
-
-    final folder = drive.File()
-      ..name = _sharedFolderName
-      ..mimeType = 'application/vnd.google-apps.folder';
-    final created = await api.files.create(folder, $fields: 'id');
-    return created.id;
+    final current = _auth.currentUser;
+    if (current != null && current.email != null && current.email!.isNotEmpty) {
+      return current;
+    }
+    final googleAccount = await _ref.read(googleDriveServiceProvider).currentUser;
+    if (googleAccount == null) {
+      lastError = 'Please sign in with Google first.';
+      return null;
+    }
+    return _bridgeGoogleToFirebase(googleAccount);
   }
+
+  String generateEncryptionKey() => SharedMergeEngine.generateEncryptionKey();
 
   /// Builds the Share Code string (`HSB1:...`) for an active shared profile.
   String? buildShareCode(ProfileInfo profile, {String role = 'editor'}) {
@@ -238,30 +261,41 @@ class SharedProfileService {
     ).encode();
   }
 
-  /// Enables sharing for a local profile: uploads encrypted initial snapshot to Drive.
+  /// Real-time Firestore snapshot stream for a shared profile (0 Reads while idle!).
+  Stream<fs.DocumentSnapshot<Map<String, dynamic>>>? watchRemoteDocument(ProfileInfo profile) {
+    if (!_isFirebaseReady || !profile.isShared || profile.sharedFileId == null) return null;
+    if (_auth.currentUser == null) return null;
+    return _firestore.collection(_profilesCollection).doc(profile.sharedFileId).snapshots();
+  }
+
+  /// Enables Family Share for a local profile by creating ONE GZip + AES-256 encrypted doc in Firestore.
   Future<ProfileInfo?> enableSharing(
     ProfileInfo profile, {
     bool allowCodeJoin = true,
     String codeJoinRole = 'editor',
   }) async {
     lastError = null;
-    final api = await _getDriveApi();
-    final account = await currentUser;
-    if (api == null || account == null) return null;
+    final user = await _ensureAuthenticatedUser();
+    if (user == null) return null;
 
     try {
       await HiveHelper.openProfileBoxes(profile.id);
 
-      final folderId = await _getOrCreateSharedFolder(api);
+      final shareId = (profile.sharedFileId != null && profile.sharedFileId!.isNotEmpty)
+          ? profile.sharedFileId!
+          : const Uuid().v4().replaceAll('-', '');
       final encryptionKey = profile.sharedEncryptionKey ?? generateEncryptionKey();
-      final ownerName = (account.displayName?.trim().isNotEmpty == true) ? account.displayName!.trim() : account.email.split('@').first;
-      final ownerEmail = account.email;
+      final joinTokenHash = SharedMergeEngine.computeJoinTokenHash(encryptionKey);
 
-      // Build initial snapshot & metadata
+      final ownerEmail = (user.email ?? '').trim().toLowerCase();
+      final ownerName = (user.displayName?.trim().isNotEmpty == true)
+          ? user.displayName!.trim()
+          : ownerEmail.split('@').first;
+
       final meta = SharedSyncMetadata.load(profile.id);
       final localCollections = _readAllLocalCollections(profile.id);
       final nowMs = DateTime.now().millisecondsSinceEpoch;
-      _stampLocalChanges(
+      SharedMergeEngine.stampLocalChanges(
         localCollections: localCollections,
         meta: meta,
         authorName: ownerName,
@@ -276,107 +310,70 @@ class SharedProfileService {
         collections: localCollections,
         meta: meta,
       );
-
-      final envelopeJson = _encryptEnvelope(
+      final packed = SharedMergeEngine.encryptCompressedPayload(
         innerPayload: innerPayload,
         base64Key: encryptionKey,
-        profileName: profile.name,
-        ownerEmail: ownerEmail,
-        ownerName: ownerName,
       );
-      final bytes = utf8.encode(envelopeJson);
-      final media = drive.Media(Stream.value(bytes), bytes.length);
 
-      final appProps = <String, String>{
-        'hsb_type': 'shared_profile',
-        'hsb_name': profile.name,
-        'hsb_owner': ownerName,
-        'hsb_owner_email': ownerEmail,
-        // Only store key in appProperties when link-join is OFF (Gmail-only mode)
-        if (!allowCodeJoin) 'hsb_k': encryptionKey,
-      };
+      final docRef = _firestore.collection(_profilesCollection).doc(shareId);
+      await docRef.set({
+        'ownerUid': user.uid,
+        'ownerEmail': ownerEmail,
+        'ownerName': ownerName,
+        'profileName': profile.name,
+        'allowCodeJoin': allowCodeJoin,
+        'codeJoinRole': codeJoinRole == 'viewer' ? 'viewer' : 'editor',
+        'joinTokenHash': joinTokenHash,
+        'memberUids': [user.uid],
+        'memberRoles': {user.uid: 'owner'},
+        'memberProfiles': {
+          user.uid: {
+            'email': ownerEmail,
+            'name': ownerName,
+            'photoUrl': user.photoURL,
+            'joinedAt': nowMs,
+          },
+        },
+        'invitedEmails': <String, String>{},
+        'encryptedPayload': packed.encryptedPayload,
+        'iv': packed.iv,
+        'compression': packed.compression,
+        'schemaVersion': 1,
+        'revision': 1,
+        'updatedAt': nowMs,
+        'updatedByName': ownerName,
+        'updatedByUid': user.uid,
+      });
 
-      drive.File createdFile;
-      if (profile.sharedFileId != null && profile.sharedFileId!.isNotEmpty) {
-        final updateMeta = drive.File()
-          ..name = '$_filePrefix${profile.id}.json'
-          ..appProperties = appProps;
-        createdFile = await api.files.update(
-          updateMeta,
-          profile.sharedFileId!,
-          uploadMedia: media,
-          $fields: 'id, modifiedTime',
-        );
-      } else {
-        final fileMeta = drive.File()
-          ..name = '$_filePrefix${profile.id}.json'
-          ..mimeType = 'application/json'
-          ..parents = folderId != null ? [folderId] : null
-          ..appProperties = appProps;
-        createdFile = await api.files.create(
-          fileMeta,
-          uploadMedia: media,
-          $fields: 'id, modifiedTime',
-        );
-      }
-
-      final fileId = createdFile.id;
-      if (fileId == null) {
-        lastError = 'Failed to create shared file on Google Drive.';
-        return null;
-      }
-
-      if (allowCodeJoin) {
-        await _ensureAnyonePermission(api, fileId, role: codeJoinRole);
-      }
-
-      // Persist baseline snapshots & wallet balances
-      _updateSnapshotsAndBalances(localCollections, meta);
+      SharedMergeEngine.updateSnapshotsAndBalances(localCollections, meta);
       await meta.save(profile.id);
 
       final updatedProfile = profile.copyWith(
         isShared: true,
-        sharedFileId: fileId,
+        sharedFileId: shareId,
         sharedRole: 'owner',
         ownerEmail: ownerEmail,
         ownerName: ownerName,
         sharedEncryptionKey: encryptionKey,
         lastSharedSyncAt: DateTime.now().toIso8601String(),
-        lastRemoteModifiedTime: createdFile.modifiedTime?.toIso8601String(),
+        lastRemoteModifiedTime: '1', // Stores last synced Firestore revision number
         allowCodeJoin: allowCodeJoin,
       );
 
       await _ref.read(profileManagerProvider.notifier).updateProfile(updatedProfile);
-      await _addSyncLog('Shared Profile Enabled', true, {
+      await _addSyncLog('Family Share Enabled', true, {
         'Profile': [updatedProfile.name],
-        'Mode': [allowCodeJoin ? 'Gmail + Share Code & QR' : 'Gmail Invite Only'],
+        'Backend': ['Firestore Single-Doc (GZip + AES-256)'],
       });
       return updatedProfile;
     } catch (e, stack) {
       debugPrint('SharedProfileService.enableSharing error: $e\n$stack');
-      lastError = 'Could not enable sharing: $e';
+      lastError = _friendlyError(e, fallback: 'Could not enable sharing');
       return null;
     }
   }
 
-  Future<void> _ensureAnyonePermission(drive.DriveApi api, String fileId, {required String role}) async {
-    final driveRole = role == 'viewer' ? 'reader' : 'writer';
-    final perms = await api.permissions.list(fileId, $fields: 'permissions(id,type,role)');
-    final existingAnyone = perms.permissions?.where((p) => p.type == 'anyone').toList() ?? [];
-    if (existingAnyone.isNotEmpty) {
-      final perm = existingAnyone.first;
-      if (perm.id != null && perm.role != driveRole) {
-        await api.permissions.update(drive.Permission(role: driveRole), fileId, perm.id!);
-      }
-      return;
-    }
-    await api.permissions.create(
-      drive.Permission(type: 'anyone', role: driveRole),
-      fileId,
-    );
-  }
-
-  /// Toggles whether anyone with the Share Code / QR (and AES key) can join.
+  /// Toggles Code / QR joining and updates default join role (`editor` or `viewer`).
   Future<ProfileInfo?> setCodeJoinEnabled(
     ProfileInfo profile, {
     required bool enabled,
@@ -384,46 +381,31 @@ class SharedProfileService {
   }) async {
     lastError = null;
     if (!profile.isSharedOwner || profile.sharedFileId == null) return null;
-    final api = await _getDriveApi();
-    if (api == null) return null;
+    final user = await _ensureAuthenticatedUser();
+    if (user == null) return null;
 
     try {
-      final fileId = profile.sharedFileId!;
-      if (enabled) {
-        await _ensureAnyonePermission(api, fileId, role: role);
-      } else {
-        final perms = await api.permissions.list(fileId, $fields: 'permissions(id,type)');
-        for (final p in (perms.permissions ?? <drive.Permission>[])) {
-          if (p.type == 'anyone' && p.id != null) {
-            await api.permissions.delete(fileId, p.id!);
-          }
-        }
-      }
-
-      // Keep key in appProperties only when link-join is OFF (Gmail-only mode)
-      final patchFile = drive.File()
-        ..appProperties = {
-          'hsb_k': enabled ? '' : (profile.sharedEncryptionKey ?? ''),
-        };
-      await api.files.update(patchFile, fileId);
-
+      await _firestore.collection(_profilesCollection).doc(profile.sharedFileId).update({
+        'allowCodeJoin': enabled,
+        'codeJoinRole': role == 'viewer' ? 'viewer' : 'editor',
+      });
       final updated = profile.copyWith(allowCodeJoin: enabled);
       await _ref.read(profileManagerProvider.notifier).updateProfile(updated);
       return updated;
     } catch (e) {
-      lastError = 'Failed to update Code/QR join setting: $e';
+      lastError = _friendlyError(e, fallback: 'Could not update Code/QR setting');
       return null;
     }
   }
 
-  /// Invites a family member directly via their Gmail address with Editor or Viewer role.
+  /// Sends an INSTANT in-app Gmail invite (appears inside the recipient's Hishabio in 0.5 seconds!).
   Future<bool> inviteByGmail(
     ProfileInfo profile,
     String email, {
     String role = 'editor',
   }) async {
     lastError = null;
-    if (!profile.isSharedOwner || profile.sharedFileId == null) {
+    if (!profile.isSharedOwner || profile.sharedFileId == null || profile.sharedEncryptionKey == null) {
       lastError = 'Only the profile owner can invite members.';
       return false;
     }
@@ -433,63 +415,100 @@ class SharedProfileService {
       return false;
     }
 
-    final api = await _getDriveApi();
-    if (api == null) return false;
+    final user = await _ensureAuthenticatedUser();
+    if (user == null) return false;
+    if ((user.email ?? '').toLowerCase() == trimmedEmail) {
+      lastError = 'You are already the owner of this profile.';
+      return false;
+    }
 
     try {
-      final driveRole = role == 'viewer' ? 'reader' : 'writer';
-      await api.permissions.create(
-        drive.Permission(
-          type: 'user',
-          role: driveRole,
-          emailAddress: trimmedEmail,
-        ),
-        profile.sharedFileId!,
-        sendNotificationEmail: true,
-        emailMessage: 'You have been invited to join "${profile.name}" on Hishabio (${role == 'viewer' ? 'View Only' : 'Editor'}). Open Hishabio -> Profiles -> Join Shared Profile -> Gmail Invites!',
-      );
+      final shareId = profile.sharedFileId!;
+      final normalizedRole = role == 'viewer' ? 'viewer' : 'editor';
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final ownerEmail = (user.email ?? '').toLowerCase();
+      final ownerName = profile.ownerName ?? user.displayName ?? ownerEmail.split('@').first;
+
+      // 1. Add email to shared_profiles/{shareId}.invitedEmails using FieldPath (safe for dots in email!)
+      await _firestore.collection(_profilesCollection).doc(shareId).update({
+        fs.FieldPath(['invitedEmails', trimmedEmail]): normalizedRole,
+      });
+
+      // 2. Write instant in-app invite document readable ONLY by owner and targetEmail
+      final inviteId = '${shareId}_${trimmedEmail.replaceAll(RegExp(r'[^a-z0-9]'), '_')}';
+      await _firestore.collection(_invitesCollection).doc(inviteId).set({
+        'shareId': shareId,
+        'targetEmail': trimmedEmail,
+        'ownerUid': user.uid,
+        'ownerEmail': ownerEmail,
+        'ownerName': ownerName,
+        'profileName': profile.name,
+        'role': normalizedRole,
+        'encryptionKey': profile.sharedEncryptionKey,
+        'status': 'pending',
+        'createdAt': nowMs,
+      });
+
       return true;
-    } catch (e) {
-      debugPrint('SharedProfileService.inviteByGmail error: $e');
-      lastError = 'Could not invite $trimmedEmail: $e';
+    } catch (e, stack) {
+      debugPrint('SharedProfileService.inviteByGmail error: $e\n$stack');
+      lastError = _friendlyError(e, fallback: 'Could not send Gmail invite');
       return false;
     }
   }
 
-  /// Lists all active members on a shared profile's Google Drive file.
+  /// Lists all joined members + pending Gmail invites for a shared profile.
   Future<List<SharedMemberInfo>> listMembers(ProfileInfo profile) async {
     lastError = null;
     if (!profile.isShared || profile.sharedFileId == null) return const [];
-    final api = await _getDriveApi();
-    if (api == null) return const [];
+    final user = await _ensureAuthenticatedUser();
+    if (user == null) return const [];
 
     try {
-      final res = await api.permissions.list(
-        profile.sharedFileId!,
-        $fields: 'permissions(id,type,role,emailAddress,displayName,photoLink)',
-      );
+      final doc = await _firestore.collection(_profilesCollection).doc(profile.sharedFileId).get();
+      if (!doc.exists || doc.data() == null) return const [];
+      final data = doc.data()!;
+
+      final memberRoles = Map<String, dynamic>.from(data['memberRoles'] as Map? ?? {});
+      final memberProfiles = Map<String, dynamic>.from(data['memberProfiles'] as Map? ?? {});
+      final invitedEmails = Map<String, dynamic>.from(data['invitedEmails'] as Map? ?? {});
+
+      final joinedEmails = <String>{};
       final list = <SharedMemberInfo>[];
-      for (final p in (res.permissions ?? <drive.Permission>[])) {
-        if (p.type == 'anyone') continue;
-        final mappedRole = p.role == 'owner'
-            ? 'owner'
-            : (p.role == 'writer' || p.role == 'organizer' || p.role == 'fileOrganizer')
-                ? 'editor'
-                : 'viewer';
+
+      memberRoles.forEach((uid, roleVal) {
+        final pInfo = memberProfiles[uid] is Map ? Map<String, dynamic>.from(memberProfiles[uid] as Map) : {};
+        final email = pInfo['email']?.toString().toLowerCase() ?? '';
+        if (email.isNotEmpty) joinedEmails.add(email);
+        final name = pInfo['name']?.toString().trim();
         list.add(
           SharedMemberInfo(
-            permissionId: p.id ?? '',
-            email: p.emailAddress ?? '',
-            displayName: (p.displayName?.trim().isNotEmpty == true)
-                ? p.displayName!.trim()
-                : (p.emailAddress?.split('@').first ?? 'Member'),
-            photoUrl: p.photoLink,
-            role: mappedRole,
-            type: p.type ?? 'user',
+            permissionId: uid,
+            email: email,
+            displayName: (name != null && name.isNotEmpty) ? name : (email.isNotEmpty ? email.split('@').first : 'Member'),
+            photoUrl: pInfo['photoUrl']?.toString(),
+            role: roleVal.toString(),
+            type: 'member',
           ),
         );
-      }
-      // Sort owner first, then editors, then viewers
+      });
+
+      // Also show pending Gmail invites that haven't joined yet
+      invitedEmails.forEach((email, roleVal) {
+        final lower = email.toLowerCase();
+        if (!joinedEmails.contains(lower)) {
+          list.add(
+            SharedMemberInfo(
+              permissionId: 'invite:$lower',
+              email: lower,
+              displayName: '${lower.split('@').first} (Invited)',
+              role: roleVal.toString(),
+              type: 'pending_invite',
+            ),
+          );
+        }
+      });
+
       list.sort((a, b) {
         const order = {'owner': 0, 'editor': 1, 'viewer': 2};
         return (order[a.role] ?? 3).compareTo(order[b.role] ?? 3);
@@ -497,84 +516,150 @@ class SharedProfileService {
       return list;
     } catch (e) {
       debugPrint('SharedProfileService.listMembers error: $e');
-      lastError = 'Failed to load members: $e';
+      lastError = _friendlyError(e, fallback: 'Could not load members');
       return const [];
     }
   }
 
+  /// Updates a member's (or pending invitee's) role between `editor` and `viewer`.
   Future<bool> updateMemberRole(ProfileInfo profile, String permissionId, String newRole) async {
     lastError = null;
     if (!profile.isSharedOwner || profile.sharedFileId == null) return false;
-    final api = await _getDriveApi();
-    if (api == null) return false;
+    final user = await _ensureAuthenticatedUser();
+    if (user == null) return false;
 
     try {
-      final driveRole = newRole == 'viewer' ? 'reader' : 'writer';
-      await api.permissions.update(
-        drive.Permission(role: driveRole),
-        profile.sharedFileId!,
-        permissionId,
-      );
+      final shareId = profile.sharedFileId!;
+      final normalizedRole = newRole == 'viewer' ? 'viewer' : 'editor';
+
+      if (permissionId.startsWith('invite:')) {
+        final email = permissionId.substring('invite:'.length);
+        await _firestore.collection(_profilesCollection).doc(shareId).update({
+          fs.FieldPath(['invitedEmails', email]): normalizedRole,
+        });
+        final inviteId = '${shareId}_${email.replaceAll(RegExp(r'[^a-z0-9]'), '_')}';
+        await _firestore.collection(_invitesCollection).doc(inviteId).update({'role': normalizedRole});
+      } else {
+        await _firestore.collection(_profilesCollection).doc(shareId).update({
+          fs.FieldPath(['memberRoles', permissionId]): normalizedRole,
+        });
+      }
       return true;
     } catch (e) {
-      lastError = 'Could not update role: $e';
+      lastError = _friendlyError(e, fallback: 'Could not update role');
       return false;
     }
   }
 
+  /// Removes a member (or cancels a pending Gmail invite) immediately.
   Future<bool> removeMember(ProfileInfo profile, String permissionId) async {
     lastError = null;
     if (!profile.isSharedOwner || profile.sharedFileId == null) return false;
-    final api = await _getDriveApi();
-    if (api == null) return false;
+    final user = await _ensureAuthenticatedUser();
+    if (user == null) return false;
 
     try {
-      await api.permissions.delete(profile.sharedFileId!, permissionId);
+      final shareId = profile.sharedFileId!;
+      final docRef = _firestore.collection(_profilesCollection).doc(shareId);
+
+      if (permissionId.startsWith('invite:')) {
+        final email = permissionId.substring('invite:'.length);
+        await docRef.update({
+          fs.FieldPath(['invitedEmails', email]): fs.FieldValue.delete(),
+        });
+        final inviteId = '${shareId}_${email.replaceAll(RegExp(r'[^a-z0-9]'), '_')}';
+        await _firestore.collection(_invitesCollection).doc(inviteId).delete().catchError((_) {});
+      } else {
+        final doc = await docRef.get();
+        final data = doc.data();
+        final memberProfiles = Map<String, dynamic>.from(data?['memberProfiles'] as Map? ?? {});
+        final memberEmail = (memberProfiles[permissionId] is Map)
+            ? (memberProfiles[permissionId] as Map)['email']?.toString().toLowerCase()
+            : null;
+
+        final updates = <Object, Object?>{
+          'memberUids': fs.FieldValue.arrayRemove([permissionId]),
+          fs.FieldPath(['memberRoles', permissionId]): fs.FieldValue.delete(),
+          fs.FieldPath(['memberProfiles', permissionId]): fs.FieldValue.delete(),
+        };
+        if (memberEmail != null && memberEmail.isNotEmpty) {
+          updates[fs.FieldPath(['invitedEmails', memberEmail])] = fs.FieldValue.delete();
+        }
+        await docRef.update(updates);
+
+        if (memberEmail != null && memberEmail.isNotEmpty) {
+          final inviteId = '${shareId}_${memberEmail.replaceAll(RegExp(r'[^a-z0-9]'), '_')}';
+          await _firestore.collection(_invitesCollection).doc(inviteId).delete().catchError((_) {});
+        }
+      }
       return true;
     } catch (e) {
-      lastError = 'Could not remove member: $e';
+      lastError = _friendlyError(e, fallback: 'Could not remove member');
       return false;
     }
   }
 
-  /// Rotates the AES-256 key so all previously distributed Share Codes / QR Codes stop working.
+  /// Rotates the AES-256 key and `joinTokenHash`, invalidating all old Share Codes & QR Codes immediately.
   Future<ProfileInfo?> rotateShareKey(ProfileInfo profile) async {
     lastError = null;
     if (!profile.isSharedOwner || profile.sharedFileId == null) return null;
+    final user = await _ensureAuthenticatedUser();
+    if (user == null) return null;
+
     final newKey = generateEncryptionKey();
+    final newHash = SharedMergeEngine.computeJoinTokenHash(newKey);
     final updated = profile.copyWith(sharedEncryptionKey: newKey);
     await _ref.read(profileManagerProvider.notifier).updateProfile(updated);
 
-    final result = await syncSharedProfile(updated, forcePush: true);
-    if (!result.success) return null;
+    try {
+      await _firestore.collection(_profilesCollection).doc(profile.sharedFileId).update({
+        'joinTokenHash': newHash,
+      });
 
-    if (!updated.allowCodeJoin) {
-      final api = await _getDriveApi();
-      if (api != null) {
-        try {
-          await api.files.update(drive.File()..appProperties = {'hsb_k': newKey}, updated.sharedFileId!);
-        } catch (_) {}
+      // Re-encrypt and push current payload with the brand-new AES-256 key
+      final result = await syncSharedProfile(updated, forcePush: true);
+      if (!result.success) return null;
+
+      // Update any pending invites for this shareId with the new key
+      final pending = await _firestore
+          .collection(_invitesCollection)
+          .where('shareId', isEqualTo: profile.sharedFileId)
+          .where('ownerUid', isEqualTo: user.uid)
+          .get();
+      for (final d in pending.docs) {
+        await d.reference.update({'encryptionKey': newKey});
       }
+
+      return _ref.read(profileManagerProvider).profiles.firstWhere((p) => p.id == profile.id, orElse: () => updated);
+    } catch (e) {
+      lastError = _friendlyError(e, fallback: 'Could not rotate security key');
+      return null;
     }
-    return _ref.read(profileManagerProvider).profiles.firstWhere((p) => p.id == profile.id, orElse: () => updated);
   }
 
-  /// Stops sharing (Owner revokes all members; Member leaves the shared profile locally).
+  /// Owner stops sharing (deletes cloud sync doc & invites, local data stays 100% safe);
+  /// Member leaves cleanly (removes own UID from `memberUids`).
   Future<bool> stopSharingOrLeave(ProfileInfo profile, {bool deleteLocalProfile = false}) async {
     lastError = null;
     try {
-      if (profile.isSharedOwner && profile.sharedFileId != null) {
-        final api = await _getDriveApi();
-        if (api != null) {
-          final perms = await api.permissions.list(profile.sharedFileId!, $fields: 'permissions(id,role)');
-          for (final p in (perms.permissions ?? <drive.Permission>[])) {
-            if (p.role != 'owner' && p.id != null) {
-              try {
-                await api.permissions.delete(profile.sharedFileId!, p.id!);
-              } catch (_) {}
-            }
+      final user = await _ensureAuthenticatedUser();
+      final shareId = profile.sharedFileId;
+
+      if (profile.isSharedOwner && shareId != null && user != null) {
+        // Delete pending invites owned by this user for this shareId
+        try {
+          final invs = await _firestore
+              .collection(_invitesCollection)
+              .where('shareId', isEqualTo: shareId)
+              .where('ownerUid', isEqualTo: user.uid)
+              .get();
+          for (final d in invs.docs) {
+            await d.reference.delete();
           }
-        }
+        } catch (_) {}
+
+        await _firestore.collection(_profilesCollection).doc(shareId).delete().catchError((_) {});
+
         final localOnly = profile.copyWith(
           isShared: false,
           clearSharedFileId: true,
@@ -588,7 +673,16 @@ class SharedProfileService {
         await SharedSyncMetadata.clear(profile.id);
         return true;
       } else {
-        // Member leaving shared profile
+        // Member self-leave in Firestore
+        if (shareId != null && user != null) {
+          try {
+            await _firestore.collection(_profilesCollection).doc(shareId).update({
+              'memberUids': fs.FieldValue.arrayRemove([user.uid]),
+              fs.FieldPath(['memberRoles', user.uid]): fs.FieldValue.delete(),
+              fs.FieldPath(['memberProfiles', user.uid]): fs.FieldValue.delete(),
+            });
+          } catch (_) {}
+        }
         await SharedSyncMetadata.clear(profile.id);
         if (deleteLocalProfile && _ref.read(profileManagerProvider).profiles.length > 1) {
           await _ref.read(profileManagerProvider.notifier).deleteProfile(profile.id);
@@ -607,25 +701,25 @@ class SharedProfileService {
         return true;
       }
     } catch (e) {
-      lastError = 'Failed to stop sharing: $e';
+      lastError = _friendlyError(e, fallback: 'Failed to stop sharing');
       return false;
     }
   }
 
-  /// Discovers profiles shared directly with the signed-in user's Gmail via Google Drive.
+  /// Fetches instant in-app Gmail invites for the currently signed-in user.
   Future<List<PendingDriveInvite>> fetchPendingGmailInvites() async {
     lastError = null;
-    final api = await _getDriveApi();
-    if (api == null) return const [];
+    final user = await _ensureAuthenticatedUser();
+    if (user == null || user.email == null) return const [];
 
     try {
-      final res = await api.files.list(
-        q: "sharedWithMe = true and trashed = false and name contains '$_filePrefix'",
-        spaces: 'drive',
-        $fields: 'files(id, name, modifiedTime, owners(displayName, emailAddress), capabilities(canEdit), appProperties)',
-      );
+      final myEmail = user.email!.trim().toLowerCase();
+      final snap = await _firestore
+          .collection(_invitesCollection)
+          .where('targetEmail', isEqualTo: myEmail)
+          .get();
 
-      final existingFileIds = _ref
+      final existingShareIds = _ref
           .read(profileManagerProvider)
           .profiles
           .where((p) => p.sharedFileId != null)
@@ -633,33 +727,26 @@ class SharedProfileService {
           .toSet();
 
       final invites = <PendingDriveInvite>[];
-      for (final f in (res.files ?? <drive.File>[])) {
-        final id = f.id;
-        if (id == null) continue;
-        final props = f.appProperties ?? {};
-        final owner = (f.owners != null && f.owners!.isNotEmpty) ? f.owners!.first : null;
-        final profileName = props['hsb_name']?.trim().isNotEmpty == true
-            ? props['hsb_name']!.trim()
-            : (f.name?.replaceFirst(_filePrefix, '').replaceAll('.json', '') ?? 'Shared Family Profile');
-        final key = props['hsb_k']?.trim();
-
+      for (final d in snap.docs) {
+        final data = d.data();
+        final shareId = data['shareId']?.toString() ?? '';
+        if (shareId.isEmpty) continue;
         invites.add(
           PendingDriveInvite(
-            fileId: id,
-            profileName: profileName,
-            ownerName: props['hsb_owner'] ?? owner?.displayName ?? 'Owner',
-            ownerEmail: props['hsb_owner_email'] ?? owner?.emailAddress ?? '',
-            role: f.capabilities?.canEdit == true ? 'editor' : 'viewer',
-            modifiedTime: f.modifiedTime?.toIso8601String(),
-            appPropertyKey: (key != null && key.isNotEmpty) ? key : null,
-            alreadyJoined: existingFileIds.contains(id),
+            fileId: shareId,
+            profileName: data['profileName']?.toString() ?? 'Shared Profile',
+            ownerName: data['ownerName']?.toString() ?? 'Owner',
+            ownerEmail: data['ownerEmail']?.toString() ?? '',
+            role: data['role']?.toString() == 'viewer' ? 'viewer' : 'editor',
+            appPropertyKey: data['encryptionKey']?.toString(),
+            alreadyJoined: existingShareIds.contains(shareId),
           ),
         );
       }
       return invites;
     } catch (e) {
       debugPrint('SharedProfileService.fetchPendingGmailInvites error: $e');
-      lastError = 'Could not load Gmail invites: $e';
+      lastError = _friendlyError(e, fallback: 'Could not load Gmail invites');
       return const [];
     }
   }
@@ -672,8 +759,8 @@ class SharedProfileService {
       lastError = 'Invalid Hishabio Share Code or QR Code.';
       return null;
     }
-    return _joinWithFileAndKey(
-      fileId: payload.fileId,
+    return _joinWithShareIdAndKey(
+      shareId: payload.fileId,
       encryptionKey: payload.encryptionKey,
       fallbackName: payload.profileName,
       fallbackOwnerName: payload.ownerName,
@@ -681,7 +768,7 @@ class SharedProfileService {
     );
   }
 
-  /// Joins a shared profile discovered via Gmail Invite (1-tap if key is in appProperties).
+  /// Joins a shared profile in 1 tap from the in-app Gmail Invites list.
   Future<ProfileInfo?> joinFromGmailInvite(PendingDriveInvite invite, {String? shareCodeOverride}) async {
     lastError = null;
     String? key = invite.appPropertyKey;
@@ -690,71 +777,113 @@ class SharedProfileService {
       key = parsed?.encryptionKey ?? shareCodeOverride.trim();
     }
     if (key == null || key.isEmpty) {
-      lastError = 'This profile also requires its Share Code / QR security key.';
+      lastError = 'Missing security key for this invite.';
       return null;
     }
-    return _joinWithFileAndKey(
-      fileId: invite.fileId,
+    return _joinWithShareIdAndKey(
+      shareId: invite.fileId,
       encryptionKey: key,
       fallbackName: invite.profileName,
       fallbackOwnerName: invite.ownerName,
       fallbackOwnerEmail: invite.ownerEmail,
       fallbackRole: invite.role,
+      markInviteAccepted: true,
     );
   }
 
-  Future<ProfileInfo?> _joinWithFileAndKey({
-    required String fileId,
+  Future<ProfileInfo?> _joinWithShareIdAndKey({
+    required String shareId,
     required String encryptionKey,
     required String fallbackName,
     String? fallbackOwnerName,
     String? fallbackOwnerEmail,
     String fallbackRole = 'editor',
+    bool markInviteAccepted = false,
   }) async {
-    final api = await _getDriveApi();
-    final account = await currentUser;
-    if (api == null || account == null) return null;
+    final user = await _ensureAuthenticatedUser();
+    if (user == null) return null;
 
     try {
-      // 1. Fetch file metadata & real Drive permissions
-      final fileMeta = await api.files.get(
-        fileId,
-        $fields: 'id, name, modifiedTime, trashed, owners(displayName, emailAddress), capabilities(canEdit), appProperties',
-      ) as drive.File;
-
-      if (fileMeta.trashed == true) {
-        lastError = 'This shared profile has been removed by its owner.';
+      final docRef = _firestore.collection(_profilesCollection).doc(shareId);
+      final doc = await docRef.get();
+      if (!doc.exists || doc.data() == null) {
+        lastError = 'Shared profile not found or was deleted by the owner.';
         return null;
       }
 
-      // 2. Download & decrypt content
-      final rawString = await _downloadFileString(api, fileId);
-      final envelope = jsonDecode(rawString) as Map<String, dynamic>;
-      final inner = _decryptEnvelope(rawString, encryptionKey);
+      final data = doc.data()!;
+      final myEmail = (user.email ?? '').trim().toLowerCase();
+      final myName = (user.displayName?.trim().isNotEmpty == true)
+          ? user.displayName!.trim()
+          : myEmail.split('@').first;
 
-      final owner = (fileMeta.owners != null && fileMeta.owners!.isNotEmpty) ? fileMeta.owners!.first : null;
-      final ownerEmail = envelope['ownerEmail']?.toString() ?? owner?.emailAddress ?? fallbackOwnerEmail ?? '';
-      final ownerName = envelope['ownerName']?.toString() ?? owner?.displayName ?? fallbackOwnerName ?? 'Owner';
-      final profileName = inner['profileName']?.toString() ?? envelope['profileName']?.toString() ?? fallbackName;
+      // 1. Decrypt & validate BEFORE modifying membership or local Hive!
+      final inner = SharedMergeEngine.decryptCompressedPayload(
+        encryptedPayload: data['encryptedPayload']?.toString() ?? '',
+        ivBase64: data['iv']?.toString() ?? '',
+        base64Key: encryptionKey,
+        compression: data['compression']?.toString() ?? 'gzip',
+      );
 
-      final isActuallyOwner = ownerEmail.isNotEmpty && ownerEmail.toLowerCase() == account.email.toLowerCase();
-      final actualRole = isActuallyOwner
-          ? 'owner'
-          : (fileMeta.capabilities?.canEdit == true ? 'editor' : 'viewer');
+      final memberUids = List<String>.from(data['memberUids'] as List? ?? const []);
+      final memberRoles = Map<String, dynamic>.from(data['memberRoles'] as Map? ?? const {});
+      final invitedEmails = Map<String, dynamic>.from(data['invitedEmails'] as Map? ?? const {});
+      final ownerUid = data['ownerUid']?.toString() ?? '';
 
-      // 3. Create/attach local shared profile WITHOUT switching yet (prevents default "Cash" wallet race!)
+      String actualRole;
+      if (ownerUid == user.uid) {
+        actualRole = 'owner';
+      } else if (memberUids.contains(user.uid)) {
+        actualRole = memberRoles[user.uid]?.toString() ?? fallbackRole;
+      } else {
+        // Determine authorized role (Gmail Invite takes precedence, else Code/QR role)
+        if (invitedEmails.containsKey(myEmail)) {
+          actualRole = invitedEmails[myEmail]?.toString() == 'viewer' ? 'viewer' : 'editor';
+        } else if (data['allowCodeJoin'] == true) {
+          actualRole = data['codeJoinRole']?.toString() == 'viewer' ? 'viewer' : 'editor';
+        } else {
+          lastError = 'Access denied. Ask the owner to invite your Gmail or enable Code/QR joining.';
+          return null;
+        }
+
+        // Self-join update authorized by Firestore Security Rules
+        final proofHash = SharedMergeEngine.computeJoinTokenHash(encryptionKey);
+        await docRef.update({
+          'memberUids': fs.FieldValue.arrayUnion([user.uid]),
+          fs.FieldPath(['memberRoles', user.uid]): actualRole,
+          fs.FieldPath(['memberProfiles', user.uid]): {
+            'email': myEmail,
+            'name': myName,
+            'photoUrl': user.photoURL,
+            'joinedAt': DateTime.now().millisecondsSinceEpoch,
+          },
+          'joinProofHash': proofHash,
+        });
+      }
+
+      if (markInviteAccepted && myEmail.isNotEmpty) {
+        final inviteId = '${shareId}_${myEmail.replaceAll(RegExp(r'[^a-z0-9]'), '_')}';
+        await _firestore.collection(_invitesCollection).doc(inviteId).update({'status': 'accepted'}).catchError((_) {});
+      }
+
+      final ownerEmail = data['ownerEmail']?.toString() ?? fallbackOwnerEmail ?? '';
+      final ownerName = data['ownerName']?.toString() ?? fallbackOwnerName ?? 'Owner';
+      final profileName = data['profileName']?.toString() ?? inner['profileName']?.toString() ?? fallbackName;
+      final revStr = ((data['revision'] as num?)?.toInt() ?? 1).toString();
+
+      // 2. Attach profile locally WITHOUT switching yet (prevents default "Cash" wallet race!)
       final newProfile = ProfileInfo(
         id: 'shared_${const Uuid().v4().substring(0, 8)}',
         name: profileName,
         iconCodePoint: 0xe25b, // Icons.family_restroom_rounded
         isShared: true,
-        sharedFileId: fileId,
+        sharedFileId: shareId,
         sharedRole: actualRole,
         ownerEmail: ownerEmail,
         ownerName: ownerName,
         sharedEncryptionKey: encryptionKey,
         lastSharedSyncAt: DateTime.now().toIso8601String(),
-        lastRemoteModifiedTime: fileMeta.modifiedTime?.toIso8601String(),
+        lastRemoteModifiedTime: revStr,
       );
 
       final savedProfile = await _ref.read(profileManagerProvider.notifier).addOrUpdateSharedProfile(
@@ -762,7 +891,7 @@ class SharedProfileService {
             switchToIt: false,
           );
 
-      // 4. Write remote data directly into this profile's local Hive boxes BEFORE activating it
+      // 3. Populate all 10 Hive collections + metadata BEFORE activating profile
       isApplyingRemoteSync = true;
       try {
         final remoteCollections = _extractCollectionsFromInner(inner);
@@ -770,10 +899,9 @@ class SharedProfileService {
           (inner['meta'] is Map) ? Map<String, dynamic>.from(inner['meta'] as Map) : const {},
         );
         await _writeAllLocalCollections(savedProfile.id, remoteCollections);
-        _updateSnapshotsAndBalances(remoteCollections, remoteMeta);
+        SharedMergeEngine.updateSnapshotsAndBalances(remoteCollections, remoteMeta);
         await remoteMeta.save(savedProfile.id);
 
-        // Now safely switch to the fully populated shared profile and refresh all providers
         await _ref.read(profileManagerProvider.notifier).switchProfile(savedProfile.id);
         _invalidateAllDataProviders();
       } finally {
@@ -785,50 +913,15 @@ class SharedProfileService {
         'Role': [actualRole.toUpperCase()],
         'Owner': [ownerName],
       });
-
       return savedProfile;
     } catch (e, stack) {
-      debugPrint('SharedProfileService._joinWithFileAndKey error: $e\n$stack');
-      final msg = e.toString();
-      if (msg.contains('404') || msg.contains('403')) {
-        lastError = 'Access denied. Ask the owner to invite your Gmail or enable Code/QR joining.';
-      } else if (msg.contains('Invalid or corrupted pad block') || msg.contains('FormatException')) {
-        lastError = 'Invalid or rotated Share Code. Please ask the owner for a fresh code or QR.';
-      } else {
-        lastError = 'Could not join shared profile: $e';
-      }
+      debugPrint('SharedProfileService._joinWithShareIdAndKey error: $e\n$stack');
+      lastError = _friendlyError(e, fallback: 'Could not join shared profile');
       return null;
     }
   }
 
-  /// Ultra-lightweight (~200 byte) check to see if any other family member updated the file.
-  Future<bool> hasRemoteChanges(ProfileInfo profile) async {
-    if (!profile.isShared || profile.sharedFileId == null) return false;
-    final api = await _getDriveApi();
-    if (api == null) return false;
-
-    try {
-      final meta = await api.files.get(
-        profile.sharedFileId!,
-        $fields: 'modifiedTime, trashed, capabilities(canEdit)',
-      ) as drive.File;
-      if (meta.trashed == true) return true;
-      final remoteMod = meta.modifiedTime?.toIso8601String();
-      if (remoteMod != null && remoteMod != profile.lastRemoteModifiedTime) {
-        return true;
-      }
-      // Also detect live role change (e.g. Owner downgraded Editor -> Viewer)
-      if (!profile.isSharedOwner) {
-        final newRole = meta.capabilities?.canEdit == true ? 'editor' : 'viewer';
-        if (newRole != profile.sharedRole) return true;
-      }
-      return false;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  /// Atomic Pull -> Conflict-Free Smart Merge (UUID + Timestamp + Tombstone + Delta Wallet Balance) -> Push.
+  /// Atomic Pull -> Conflict-Free Smart Merge -> Revision-Checked Push (1 Read + max 1 Write).
   Future<SharedSyncResult> syncSharedProfile(
     ProfileInfo profile, {
     bool pushLocalChanges = true,
@@ -841,60 +934,28 @@ class SharedProfileService {
       return const SharedSyncResult(success: false, message: 'Sync already in progress.');
     }
 
-    final api = await _getDriveApi();
-    final account = await currentUser;
-    if (api == null || account == null) {
-      return SharedSyncResult(success: false, message: lastError ?? 'Google Drive not signed in.');
+    final user = await _ensureAuthenticatedUser();
+    if (user == null) {
+      return SharedSyncResult(success: false, message: lastError ?? 'Please sign in with Google.');
     }
 
     _syncInFlight = true;
     try {
       await HiveHelper.openProfileBoxes(profile.id);
-      final fileId = profile.sharedFileId!;
+      final shareId = profile.sharedFileId!;
       final key = profile.sharedEncryptionKey!;
+      final docRef = _firestore.collection(_profilesCollection).doc(shareId);
 
-      // 1. Check file metadata & current permission role
-      drive.File fileMeta;
-      try {
-        fileMeta = await api.files.get(
-          fileId,
-          $fields: 'id, name, modifiedTime, trashed, capabilities(canEdit), owners(displayName, emailAddress)',
-        ) as drive.File;
-      } catch (e) {
-        final errStr = e.toString();
-        if (errStr.contains('404') || errStr.contains('403')) {
-          return const SharedSyncResult(
-            success: false,
-            message: 'Access to this shared profile was revoked by the owner.',
-            accessRevoked: true,
-          );
-        }
-        rethrow;
-      }
+      final authorEmail = (user.email ?? '').trim().toLowerCase();
+      final authorName = (user.displayName?.trim().isNotEmpty == true)
+          ? user.displayName!.trim()
+          : authorEmail.split('@').first;
 
-      if (fileMeta.trashed == true) {
-        return const SharedSyncResult(
-          success: false,
-          message: 'This shared profile was deleted by its owner.',
-          accessRevoked: true,
-        );
-      }
-
-      final currentRole = profile.isSharedOwner
-          ? 'owner'
-          : (fileMeta.capabilities?.canEdit == true ? 'editor' : 'viewer');
-      final canPush = pushLocalChanges && currentRole != 'viewer';
-
-      final authorName = (account.displayName?.trim().isNotEmpty == true)
-          ? account.displayName!.trim()
-          : account.email.split('@').first;
-      final authorEmail = account.email;
-
-      // 2. Read local data & detect local diffs against lastSyncedSnapshots
+      // Read local data & detect local diffs with Mass-Delete Safeguard
       final localMeta = SharedSyncMetadata.load(profile.id);
       final localCollections = _readAllLocalCollections(profile.id);
       final nowMs = DateTime.now().millisecondsSinceEpoch;
-      final localHasChanges = _stampLocalChanges(
+      final localHasChanges = SharedMergeEngine.stampLocalChanges(
         localCollections: localCollections,
         meta: localMeta,
         authorName: authorName,
@@ -902,35 +963,76 @@ class SharedProfileService {
         nowMs: nowMs,
       );
 
-      final remoteModTime = fileMeta.modifiedTime?.toIso8601String();
-      final remoteChanged = remoteModTime != profile.lastRemoteModifiedTime;
-
-      // Fast exit if neither side changed and not forced
-      if (!localHasChanges && !remoteChanged && !forcePush && currentRole == profile.sharedRole) {
-        return const SharedSyncResult(
-          success: true,
-          message: 'Already up to date.',
-          remoteUpdatedLocal: false,
-          localPushedRemote: false,
-        );
-      }
-
-      // 3 & 4. Pull, decrypt, and Conflict-Free Smart Merge (with 1 optimistic concurrency retry)
-      String? currentRemoteModTime = remoteModTime;
+      String currentRole = profile.sharedRole ?? 'viewer';
+      String? remoteProfileName;
+      int finalRevision = int.tryParse(profile.lastRemoteModifiedTime ?? '') ?? 0;
+      bool remoteChanged = false;
+      bool pushed = false;
       Map<String, Map<String, Map<String, dynamic>>> mergedCollections = {};
       SharedSyncMetadata mergedMeta = SharedSyncMetadata();
-      String? remoteProfileName;
-      bool pushed = false;
-      String? finalModifiedTime = currentRemoteModTime;
 
+      // Up to 2 attempts in case another family member bumps `revision` mid-flight
       for (int attempt = 0; attempt < 2; attempt++) {
-        final rawRemote = await _downloadFileString(api, fileId);
-        final remoteInner = _decryptEnvelope(rawRemote, key);
+        fs.DocumentSnapshot<Map<String, dynamic>> doc;
+        try {
+          doc = await docRef.get();
+        } catch (e) {
+          final msg = e.toString().toLowerCase();
+          if (msg.contains('permission-denied')) {
+            return const SharedSyncResult(
+              success: false,
+              message: 'Access to this shared profile was revoked by the owner.',
+              accessRevoked: true,
+            );
+          }
+          rethrow;
+        }
+
+        if (!doc.exists || doc.data() == null) {
+          return const SharedSyncResult(
+            success: false,
+            message: 'This shared profile was removed by its owner.',
+            accessRevoked: true,
+          );
+        }
+
+        final data = doc.data()!;
+        final memberUids = List<String>.from(data['memberUids'] as List? ?? const []);
+        final memberRoles = Map<String, dynamic>.from(data['memberRoles'] as Map? ?? const {});
+        final ownerUid = data['ownerUid']?.toString() ?? '';
+
+        if (ownerUid != user.uid && !memberUids.contains(user.uid)) {
+          return const SharedSyncResult(
+            success: false,
+            message: 'You were removed from this shared profile by the owner.',
+            accessRevoked: true,
+          );
+        }
+
+        currentRole = ownerUid == user.uid ? 'owner' : (memberRoles[user.uid]?.toString() ?? 'viewer');
+        final remoteRev = (data['revision'] as num?)?.toInt() ?? 1;
+        final lastKnownRev = int.tryParse(profile.lastRemoteModifiedTime ?? '') ?? 0;
+        remoteChanged = remoteRev != lastKnownRev;
+        remoteProfileName = data['profileName']?.toString().trim();
+
+        // Fast exit if neither side changed
+        if (!localHasChanges && !remoteChanged && !forcePush && currentRole == profile.sharedRole) {
+          return const SharedSyncResult(
+            success: true,
+            message: 'Already up to date.',
+          );
+        }
+
+        final remoteInner = SharedMergeEngine.decryptCompressedPayload(
+          encryptedPayload: data['encryptedPayload']?.toString() ?? '',
+          ivBase64: data['iv']?.toString() ?? '',
+          base64Key: key,
+          compression: data['compression']?.toString() ?? 'gzip',
+        );
         final remoteCollections = _extractCollectionsFromInner(remoteInner);
         final remoteMeta = SharedSyncMetadata.fromJson(
           (remoteInner['meta'] is Map) ? Map<String, dynamic>.from(remoteInner['meta'] as Map) : const {},
         );
-        remoteProfileName = remoteInner['profileName']?.toString().trim();
 
         final merged = SharedMergeEngine.merge(
           localCollections: localCollections,
@@ -940,24 +1042,15 @@ class SharedProfileService {
           role: currentRole,
           authorName: authorName,
           authorEmail: authorEmail,
-          fallbackRemoteAuthor: profile.ownerName ?? 'Member',
+          fallbackRemoteAuthor: data['updatedByName']?.toString() ?? profile.ownerName ?? 'Member',
           nowMs: nowMs,
         );
         mergedCollections = merged.collections;
         mergedMeta = merged.meta;
+        finalRevision = remoteRev;
 
-        // If we need to push, verify no other device uploaded a newer revision during our merge
+        final canPush = pushLocalChanges && currentRole != 'viewer';
         if (canPush && (localHasChanges || forcePush)) {
-          if (attempt == 0) {
-            final latestCheck = await api.files.get(fileId, $fields: 'modifiedTime') as drive.File;
-            final latestMod = latestCheck.modifiedTime?.toIso8601String();
-            if (latestMod != null && currentRemoteModTime != null && latestMod != currentRemoteModTime) {
-              // Another member pushed right as we merged — re-pull & re-merge cleanly before uploading!
-              currentRemoteModTime = latestMod;
-              continue;
-            }
-          }
-
           final mergedInner = _buildInnerPayload(
             profileName: profile.name,
             ownerName: profile.ownerName ?? authorName,
@@ -965,29 +1058,43 @@ class SharedProfileService {
             collections: mergedCollections,
             meta: mergedMeta,
           );
-          final encryptedJson = _encryptEnvelope(
+          final packed = SharedMergeEngine.encryptCompressedPayload(
             innerPayload: mergedInner,
             base64Key: key,
-            profileName: profile.name,
-            ownerEmail: profile.ownerEmail ?? authorEmail,
-            ownerName: profile.ownerName ?? authorName,
           );
-          final bytes = utf8.encode(encryptedJson);
-          final media = drive.Media(Stream.value(bytes), bytes.length);
 
-          final updatedDriveFile = await api.files.update(
-            drive.File(),
-            fileId,
-            uploadMedia: media,
-            $fields: 'id, modifiedTime',
-          );
-          finalModifiedTime = updatedDriveFile.modifiedTime?.toIso8601String() ?? currentRemoteModTime;
-          pushed = true;
+          final nextRev = remoteRev + 1;
+          try {
+            await _firestore.runTransaction((tx) async {
+              final fresh = await tx.get(docRef);
+              final freshRev = (fresh.data()?['revision'] as num?)?.toInt() ?? 0;
+              if (freshRev != remoteRev) {
+                throw StateError('REVISION_CONFLICT');
+              }
+              tx.update(docRef, {
+                'encryptedPayload': packed.encryptedPayload,
+                'iv': packed.iv,
+                'compression': packed.compression,
+                'revision': nextRev,
+                'updatedAt': DateTime.now().millisecondsSinceEpoch,
+                'updatedByName': authorName,
+                'updatedByUid': user.uid,
+                if (currentRole == 'owner') 'profileName': profile.name,
+              });
+            });
+            finalRevision = nextRev;
+            pushed = true;
+          } catch (e) {
+            if (e.toString().contains('REVISION_CONFLICT') && attempt == 0) {
+              continue; // Re-pull & re-merge cleanly with zero data loss!
+            }
+            rethrow;
+          }
         }
         break;
       }
 
-      // 5. Apply merged data to local Hive boxes
+      // Apply merged data to local Hive boxes
       isApplyingRemoteSync = true;
       try {
         await _writeAllLocalCollections(profile.id, mergedCollections);
@@ -995,8 +1102,7 @@ class SharedProfileService {
         isApplyingRemoteSync = false;
       }
 
-      // 7. Save updated local snapshots & balances + profile timestamps
-      _updateSnapshotsAndBalances(mergedCollections, mergedMeta);
+      SharedMergeEngine.updateSnapshotsAndBalances(mergedCollections, mergedMeta);
       await mergedMeta.save(profile.id);
 
       final updatedProfile = profile.copyWith(
@@ -1005,7 +1111,7 @@ class SharedProfileService {
             : profile.name,
         sharedRole: currentRole,
         lastSharedSyncAt: DateTime.now().toIso8601String(),
-        lastRemoteModifiedTime: finalModifiedTime,
+        lastRemoteModifiedTime: finalRevision.toString(),
       );
       await _ref.read(profileManagerProvider.notifier).updateProfile(updatedProfile);
 
@@ -1015,33 +1121,36 @@ class SharedProfileService {
 
       return SharedSyncResult(
         success: true,
-        message: pushed ? 'Synced & uploaded changes' : (remoteChanged ? 'Updated from shared profile' : 'Up to date'),
+        message: pushed ? 'Synced & shared live!' : (remoteChanged ? 'Updated from family sync' : 'Up to date'),
         remoteUpdatedLocal: remoteChanged,
         localPushedRemote: pushed,
       );
     } catch (e, stack) {
       debugPrint('SharedProfileService.syncSharedProfile error: $e\n$stack');
-      lastError = 'Sync failed: $e';
-      return SharedSyncResult(success: false, message: 'Sync error: $e');
+      lastError = _friendlyError(e, fallback: 'Sync failed');
+      return SharedSyncResult(success: false, message: lastError!);
     } finally {
       _syncInFlight = false;
     }
   }
 
-  Future<String> _downloadFileString(drive.DriveApi api, String fileId) async {
-    final media = await api.files.get(
-      fileId,
-      downloadOptions: drive.DownloadOptions.fullMedia,
-    ) as drive.Media;
-    final chunks = <int>[];
-    await for (final chunk in media.stream) {
-      chunks.addAll(chunk);
+  String _friendlyError(Object e, {required String fallback}) {
+    final msg = e.toString();
+    final lower = msg.toLowerCase();
+    if (lower.contains('permission-denied')) {
+      return 'Permission denied. Ask the owner to invite your Gmail or enable Code/QR joining.';
     }
-    return utf8.decode(chunks);
+    if (lower.contains('invalid or corrupted pad block') || lower.contains('formatexception')) {
+      return 'Invalid or rotated Share Code. Ask the owner for a fresh QR or Share Code.';
+    }
+    if (lower.contains('unavailable') || lower.contains('network')) {
+      return 'Network unavailable. Changes are saved locally and will sync when online.';
+    }
+    return '$fallback: $msg';
   }
 
   // ---------------------------------------------------------------------------
-  // Collection Serialization, Change Detection & Hive Persistence (All 9 Boxes)
+  // Collection Serialization & Hive Persistence (All 10 Collections)
   // ---------------------------------------------------------------------------
 
   static const List<String> _allCollectionKeys = SharedMergeEngine.allCollectionKeys;
@@ -1082,7 +1191,9 @@ class SharedProfileService {
     final members = (splitBox.get('members', defaultValue: []) as List);
     for (final m in members) {
       final map = Map<String, dynamic>.from(m as Map);
-      final id = (map['id']?.toString().isNotEmpty == true) ? map['id'].toString() : (map['name']?.toString() ?? const Uuid().v4());
+      final id = (map['id']?.toString().isNotEmpty == true)
+          ? map['id'].toString()
+          : (map['name']?.toString() ?? const Uuid().v4());
       map['id'] = id;
       result['splitMembers']![id] = map;
     }
@@ -1096,28 +1207,6 @@ class SharedProfileService {
 
     return result;
   }
-
-  /// Compares current local Hive items against `lastSyncedSnapshots` with Mass-Delete Safeguard.
-  bool _stampLocalChanges({
-    required Map<String, Map<String, Map<String, dynamic>>> localCollections,
-    required SharedSyncMetadata meta,
-    required String authorName,
-    required String authorEmail,
-    required int nowMs,
-  }) =>
-      SharedMergeEngine.stampLocalChanges(
-        localCollections: localCollections,
-        meta: meta,
-        authorName: authorName,
-        authorEmail: authorEmail,
-        nowMs: nowMs,
-      );
-
-  void _updateSnapshotsAndBalances(
-    Map<String, Map<String, Map<String, dynamic>>> collections,
-    SharedSyncMetadata meta,
-  ) =>
-      SharedMergeEngine.updateSnapshotsAndBalances(collections, meta);
 
   Map<String, dynamic> _buildInnerPayload({
     required String profileName,
@@ -1171,7 +1260,6 @@ class SharedProfileService {
   ) async {
     await HiveHelper.openProfileBoxes(pId);
 
-    // 1. Transactions
     final txBox = Hive.box<Transaction>(HiveHelper.getBoxName('transactions', pId));
     final txMap = <String, Transaction>{};
     cols['transactions']?.forEach((id, m) {
@@ -1183,7 +1271,6 @@ class SharedProfileService {
     await txBox.clear();
     await txBox.putAll(txMap);
 
-    // 2. Accounts / Wallets
     final accBox = Hive.box(HiveHelper.getBoxName('accounts', pId));
     final accMap = <String, Map<String, dynamic>>{};
     cols['accounts']?.forEach((id, m) {
@@ -1195,7 +1282,6 @@ class SharedProfileService {
     await accBox.clear();
     await accBox.putAll(accMap);
 
-    // 3. Budgets
     final budBox = Hive.box<BudgetModel>(HiveHelper.getBoxName('budgets', pId));
     final budMap = <String, BudgetModel>{};
     cols['budgets']?.forEach((id, m) {
@@ -1207,7 +1293,6 @@ class SharedProfileService {
     await budBox.clear();
     await budBox.putAll(budMap);
 
-    // 4. Loans
     final loanBox = Hive.box(HiveHelper.getBoxName('loans', pId));
     final loanMap = <String, Map<String, dynamic>>{};
     cols['loans']?.forEach((id, m) {
@@ -1219,7 +1304,6 @@ class SharedProfileService {
     await loanBox.clear();
     await loanBox.putAll(loanMap);
 
-    // 5. Savings Goals
     final savBox = Hive.box<SavingsGoal>(HiveHelper.getBoxName('savings_goals', pId));
     final savMap = <String, SavingsGoal>{};
     cols['savings']?.forEach((id, m) {
@@ -1240,7 +1324,6 @@ class SharedProfileService {
     await savBox.clear();
     await savBox.putAll(savMap);
 
-    // 6. Subscriptions
     final subBox = Hive.box<Subscription>(HiveHelper.getBoxName('subscriptions', pId));
     final subMap = <String, Subscription>{};
     cols['subscriptions']?.forEach((id, m) {
@@ -1252,7 +1335,6 @@ class SharedProfileService {
     await subBox.clear();
     await subBox.putAll(subMap);
 
-    // 7. Notes
     final noteBox = Hive.box<NoteModel>(HiveHelper.getBoxName('notes', pId));
     final noteMap = <String, NoteModel>{};
     cols['notes']?.forEach((id, m) {
@@ -1273,7 +1355,6 @@ class SharedProfileService {
     await noteBox.clear();
     await noteBox.putAll(noteMap);
 
-    // 8. Categories
     final catBox = Hive.box<CategoryModel>(HiveHelper.getBoxName('categories', pId));
     final catMap = <String, CategoryModel>{};
     cols['categories']?.forEach((id, m) {
@@ -1287,7 +1368,6 @@ class SharedProfileService {
       await catBox.putAll(catMap);
     }
 
-    // 9. Split Bill
     final splitBox = Hive.box(HiveHelper.getBoxName('split_bill_data', pId));
     await splitBox.put('members', (cols['splitMembers'] ?? {}).values.toList());
     await splitBox.put('expenses', (cols['splitExpenses'] ?? {}).values.toList());

@@ -1,0 +1,480 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Hishabio Family / Shared Profiles
+// ===============================================================
+//
+// Collection: shared_profiles/{shareId}
+// Document ID: High-entropy random shareId (^[a-zA-Z0-9_-]{1,128}$)
+// Description: Single-document GZip + AES-256 encrypted shared profile.
+// Fields:
+//   - ownerUid: string (required, immutable, 1..128 chars) - Firebase Auth UID of owner
+//   - ownerEmail: string (required, valid email, <=254 chars) - lowercased Gmail of owner
+//   - ownerName: string (required, 1..100 chars) - display name of owner
+//   - profileName: string (required, 1..100 chars) - shared profile name
+//   - allowCodeJoin: bool (required) - whether Code/QR join is enabled
+//   - codeJoinRole: string (required, 'editor' | 'viewer') - role granted via Code/QR join
+//   - joinTokenHash: string (required, 64-char SHA-256 hex) - hash of AES-256 key
+//   - joinProofHash: string (optional, empty or 64-char SHA-256 hex) - transient proof on Code/QR join
+//   - memberUids: list<string> (required, 1..50 items) - UIDs of owner + joined members
+//   - memberRoles: map<string, string> (required, 1..50 entries) - uid -> 'owner' | 'editor' | 'viewer'
+//   - memberProfiles: map<string, map> (required, 0..50 entries) - uid -> { email, name, photoUrl?, joinedAt }
+//   - invitedEmails: map<string, string> (required, 0..50 entries) - lowercased email -> 'editor' | 'viewer'
+//   - encryptedPayload: string (required, 1..950000 chars) - GZip + AES-256 ciphertext
+//   - iv: string (required, 16..64 chars) - base64 16-byte IV
+//   - compression: string (required, 'gzip') - compression algorithm
+//   - schemaVersion: int (required, immutable, == 1) - envelope schema version
+//   - revision: int (required, >= 1, strictly monotonic) - sync revision counter
+//   - updatedAt: int (required, > 0) - epoch milliseconds
+//   - updatedByName: string (required, 1..100 chars) - display name of last sync author
+//   - updatedByUid: string (required, 1..128 chars) - UID of last sync author
+//
+// Collection: profile_invites/{inviteId}
+// Document ID: Auto-generated or deterministic inviteId
+// Description: 1-tap In-App Gmail invites carrying the profile AES key for invited users.
+// Fields:
+//   - shareId: string (required, immutable, ^[a-zA-Z0-9_-]{1,128}$) - target shared_profiles/{shareId}
+//   - targetEmail: string (required, immutable, lowercased valid email, <=254 chars)
+//   - ownerUid: string (required, immutable, 1..128 chars) - Firebase Auth UID of owner
+//   - ownerEmail: string (required, immutable, valid email, <=254 chars)
+//   - ownerName: string (required, immutable, 1..100 chars)
+//   - profileName: string (required, 1..100 chars)
+//   - role: string (required, 'editor' | 'viewer')
+//   - encryptionKey: string (required, 16..256 chars) - base64 AES-256 key
+//   - status: string (required, 'pending' | 'accepted') - created 'pending', invitee transitions to 'accepted'
+//   - createdAt: int (required, immutable, > 0) - epoch milliseconds
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Core Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.ownerUid;
+    }
+
+    function uidUnchanged() {
+      return request.resource.data.ownerUid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return request.resource.data.ownerUid == resource.data.ownerUid;
+    }
+
+    function hasVerifiedEmail() {
+      return isAuthenticated() &&
+             'email' in request.auth.token &&
+             request.auth.token.email is string &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email_verified == true;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() >= 3 &&
+             email.size() <= 254 &&
+             email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() <= 2048 &&
+             (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    function isValidSha256Hex(val) {
+      return val is string && val.matches('^[a-fA-F0-9]{64}$');
+    }
+
+    function isValidShareId(val) {
+      return val is string && val.matches('^[a-zA-Z0-9_-]{1,128}$');
+    }
+
+    function isMemberRole(role) {
+      return role in ['editor', 'viewer'];
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidMemberProfile(entry) {
+      return entry is map &&
+             entry.keys().hasOnly(['email', 'name', 'photoUrl', 'joinedAt']) &&
+             entry.keys().hasAll(['email', 'name', 'joinedAt']) &&
+             entry.email is string && entry.email.size() <= 254 &&
+             isNonEmptyString(entry.name, 100) &&
+             (!('photoUrl' in entry) ||
+              entry.photoUrl == null ||
+              entry.photoUrl == '' ||
+              isValidUrl(entry.photoUrl)) &&
+             entry.joinedAt is int && entry.joinedAt > 0;
+    }
+
+    function isValidSharedProfile(data) {
+      let requiredFields = [
+        'ownerUid',
+        'ownerEmail',
+        'ownerName',
+        'profileName',
+        'allowCodeJoin',
+        'codeJoinRole',
+        'joinTokenHash',
+        'memberUids',
+        'memberRoles',
+        'memberProfiles',
+        'invitedEmails',
+        'encryptedPayload',
+        'iv',
+        'compression',
+        'schemaVersion',
+        'revision',
+        'updatedAt',
+        'updatedByName',
+        'updatedByUid'
+      ];
+      let allowedFields = [
+        'ownerUid',
+        'ownerEmail',
+        'ownerName',
+        'profileName',
+        'allowCodeJoin',
+        'codeJoinRole',
+        'joinTokenHash',
+        'joinProofHash',
+        'memberUids',
+        'memberRoles',
+        'memberProfiles',
+        'invitedEmails',
+        'encryptedPayload',
+        'iv',
+        'compression',
+        'schemaVersion',
+        'revision',
+        'updatedAt',
+        'updatedByName',
+        'updatedByUid'
+      ];
+
+      return hasRequiredFields(data, requiredFields) &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             isNonEmptyString(data.ownerUid, 128) &&
+             isValidEmail(data.ownerEmail) &&
+             isNonEmptyString(data.ownerName, 100) &&
+             isNonEmptyString(data.profileName, 100) &&
+             data.allowCodeJoin is bool &&
+             isMemberRole(data.codeJoinRole) &&
+             isValidSha256Hex(data.joinTokenHash) &&
+             (!('joinProofHash' in data) ||
+              data.joinProofHash == null ||
+              data.joinProofHash == '' ||
+              isValidSha256Hex(data.joinProofHash)) &&
+             data.memberUids is list &&
+             data.memberUids.size() >= 1 &&
+             data.memberUids.size() <= 50 &&
+             data.ownerUid in data.memberUids &&
+             data.memberRoles is map &&
+             data.memberRoles.size() >= 1 &&
+             data.memberRoles.size() <= 50 &&
+             data.ownerUid in data.memberRoles &&
+             data.memberRoles[data.ownerUid] == 'owner' &&
+             data.memberProfiles is map &&
+             data.memberProfiles.size() <= 50 &&
+             (!(data.ownerUid in data.memberProfiles) ||
+              isValidMemberProfile(data.memberProfiles[data.ownerUid])) &&
+             data.invitedEmails is map &&
+             data.invitedEmails.size() <= 50 &&
+             isNonEmptyString(data.encryptedPayload, 950000) &&
+             data.iv is string && data.iv.size() >= 16 && data.iv.size() <= 64 &&
+             data.compression == 'gzip' &&
+             data.schemaVersion is int && data.schemaVersion == 1 &&
+             data.revision is int && data.revision >= 1 &&
+             data.updatedAt is int && data.updatedAt > 0 &&
+             isNonEmptyString(data.updatedByName, 100) &&
+             isNonEmptyString(data.updatedByUid, 128);
+    }
+
+    function isValidProfileInvite(data) {
+      let requiredFields = [
+        'shareId',
+        'targetEmail',
+        'ownerUid',
+        'ownerEmail',
+        'ownerName',
+        'profileName',
+        'role',
+        'encryptionKey',
+        'status',
+        'createdAt'
+      ];
+
+      return hasRequiredFields(data, requiredFields) &&
+             hasOnlyAllowedFields(data, requiredFields) &&
+             isValidShareId(data.shareId) &&
+             isValidEmail(data.targetEmail) &&
+             data.targetEmail == data.targetEmail.lower() &&
+             isNonEmptyString(data.ownerUid, 128) &&
+             isValidEmail(data.ownerEmail) &&
+             isNonEmptyString(data.ownerName, 100) &&
+             isNonEmptyString(data.profileName, 100) &&
+             isMemberRole(data.role) &&
+             data.encryptionKey is string &&
+             data.encryptionKey.size() >= 16 &&
+             data.encryptionKey.size() <= 256 &&
+             data.status in ['pending', 'accepted'] &&
+             data.createdAt is int && data.createdAt > 0;
+    }
+
+    // ===============================================================
+    // Shared Profile Access & Transition Helpers
+    // ===============================================================
+
+    function isSharedProfileMember(data) {
+      return isAuthenticated() && request.auth.uid in data.memberUids;
+    }
+
+    function isSharedProfileInvited(data) {
+      return hasVerifiedEmail() && authEmailLower() in data.invitedEmails;
+    }
+
+    function isSharedProfileEditor(data) {
+      return isSharedProfileMember(data) &&
+             request.auth.uid != data.ownerUid &&
+             request.auth.uid in data.memberRoles &&
+             data.memberRoles[request.auth.uid] == 'editor';
+    }
+
+    function isValidSharedProfileCreate() {
+      let data = request.resource.data;
+      return isAuthenticated() &&
+             isValidSharedProfile(data) &&
+             uidUnchanged() &&
+             data.memberUids.size() == 1 &&
+             request.auth.uid in data.memberUids &&
+             data.memberRoles.keys().hasOnly([request.auth.uid]) &&
+             data.memberRoles[request.auth.uid] == 'owner' &&
+             data.memberProfiles.keys().hasOnly([request.auth.uid]) &&
+             data.schemaVersion == 1 &&
+             data.revision == 1 &&
+             data.updatedByUid == request.auth.uid;
+    }
+
+    // Case 1: Owner full control (except changing ownerUid or schemaVersion)
+    function isOwnerSharedProfileUpdate() {
+      let oldData = resource.data;
+      let newData = request.resource.data;
+      return isDocOwner() &&
+             uidNotModified() &&
+             newData.schemaVersion == oldData.schemaVersion &&
+             newData.revision >= oldData.revision &&
+             newData.revision <= oldData.revision + 1 &&
+             (newData.updatedByUid == oldData.updatedByUid ||
+              newData.updatedByUid == request.auth.uid);
+    }
+
+    // Case 2: Editor sync update (strictly payload/sync fields + own memberProfile)
+    function isEditorSyncUpdate() {
+      let oldData = resource.data;
+      let newData = request.resource.data;
+      let uid = request.auth.uid;
+      let allowedSyncFields = [
+        'encryptedPayload',
+        'iv',
+        'compression',
+        'revision',
+        'updatedAt',
+        'updatedByName',
+        'updatedByUid',
+        'memberProfiles'
+      ];
+      let profileDiff = newData.memberProfiles.diff(oldData.memberProfiles);
+
+      return isSharedProfileEditor(oldData) &&
+             newData.diff(oldData).affectedKeys().hasOnly(allowedSyncFields) &&
+             profileDiff.affectedKeys().hasOnly([uid]) &&
+             profileDiff.removedKeys().size() == 0 &&
+             (!(uid in newData.memberProfiles) ||
+              (isValidMemberProfile(newData.memberProfiles[uid]) &&
+               (!hasVerifiedEmail() || newData.memberProfiles[uid].email.lower() == authEmailLower()))) &&
+             newData.updatedByUid == uid &&
+             newData.revision == oldData.revision + 1;
+    }
+
+    function isValidGmailSelfJoin(oldData, newData) {
+      return isSharedProfileInvited(oldData) &&
+             isMemberRole(oldData.invitedEmails[authEmailLower()]) &&
+             newData.memberRoles[request.auth.uid] == oldData.invitedEmails[authEmailLower()];
+    }
+
+    function isValidCodeSelfJoin(oldData, newData) {
+      return oldData.allowCodeJoin == true &&
+             isMemberRole(oldData.codeJoinRole) &&
+             'joinProofHash' in newData &&
+             newData.joinProofHash == oldData.joinTokenHash &&
+             newData.memberRoles[request.auth.uid] == oldData.codeJoinRole;
+    }
+
+    // Case 3: Non-member self-join (via verified Gmail invite OR valid Code/QR proof)
+    function isMemberSelfJoin() {
+      let oldData = resource.data;
+      let newData = request.resource.data;
+      let uid = request.auth.uid;
+      let roleDiff = newData.memberRoles.diff(oldData.memberRoles);
+      let profileDiff = newData.memberProfiles.diff(oldData.memberProfiles);
+
+      return isAuthenticated() &&
+             uid != oldData.ownerUid &&
+             !(uid in oldData.memberUids) &&
+             newData.diff(oldData).affectedKeys().hasOnly([
+               'memberUids',
+               'memberRoles',
+               'memberProfiles',
+               'joinProofHash'
+             ]) &&
+             uid in newData.memberUids &&
+             newData.memberUids.size() == oldData.memberUids.size() + 1 &&
+             newData.memberUids.hasAll(oldData.memberUids) &&
+             uid in newData.memberRoles &&
+             roleDiff.affectedKeys().hasOnly([uid]) &&
+             roleDiff.removedKeys().size() == 0 &&
+             uid in newData.memberProfiles &&
+             profileDiff.affectedKeys().hasOnly([uid]) &&
+             profileDiff.removedKeys().size() == 0 &&
+             isValidMemberProfile(newData.memberProfiles[uid]) &&
+             (!hasVerifiedEmail() || newData.memberProfiles[uid].email.lower() == authEmailLower()) &&
+             (isValidGmailSelfJoin(oldData, newData) || isValidCodeSelfJoin(oldData, newData));
+    }
+
+    // Case 4: Non-owner member self-leave (removes only own UID from membership maps/list)
+    function isMemberSelfLeave() {
+      let oldData = resource.data;
+      let newData = request.resource.data;
+      let uid = request.auth.uid;
+
+      return isAuthenticated() &&
+             uid != oldData.ownerUid &&
+             uid in oldData.memberUids &&
+             newData.diff(oldData).affectedKeys().hasOnly([
+               'memberUids',
+               'memberRoles',
+               'memberProfiles'
+             ]) &&
+             !(uid in newData.memberUids) &&
+             newData.memberUids.size() == oldData.memberUids.size() - 1 &&
+             oldData.memberUids.hasAll(newData.memberUids) &&
+             newData.memberRoles.diff(oldData.memberRoles).affectedKeys().hasOnly([uid]) &&
+             !(uid in newData.memberRoles) &&
+             newData.memberProfiles.diff(oldData.memberProfiles).affectedKeys().hasOnly([uid]) &&
+             !(uid in newData.memberProfiles);
+    }
+
+    // ===============================================================
+    // Collection 1: shared_profiles/{shareId}
+    // ===============================================================
+
+    match /shared_profiles/{shareId} {
+      // Direct single-doc get: member, owner, verified invited email, or active Code/QR join
+      allow get: if isAuthenticated() && (
+        isSharedProfileMember(resource.data) ||
+        isDocOwner() ||
+        isSharedProfileInvited(resource.data) ||
+        resource.data.allowCodeJoin == true
+      );
+
+      // Collection list query: strictly members only (prevents scraping/enumeration)
+      allow list: if isSharedProfileMember(resource.data);
+
+      // Create: authenticated owner initializing revision 1, schemaVersion 1
+      allow create: if isValidShareId(shareId) && isValidSharedProfileCreate();
+
+      // Update: always validates full schema + enforces one of the 4 strict transition paths
+      allow update: if isAuthenticated() &&
+                       isValidSharedProfile(request.resource.data) && (
+        isOwnerSharedProfileUpdate() ||
+        isEditorSyncUpdate() ||
+        isMemberSelfJoin() ||
+        isMemberSelfLeave()
+      );
+
+      // Delete: owner only
+      allow delete: if isDocOwner();
+    }
+
+    // ===============================================================
+    // Collection 2: profile_invites/{inviteId}
+    // ===============================================================
+
+    match /profile_invites/{inviteId} {
+      function isInviteTarget() {
+        return hasVerifiedEmail() && authEmailLower() == resource.data.targetEmail;
+      }
+
+      // Read (get & list): owner OR verified target invitee only
+      allow read: if isDocOwner() || isInviteTarget();
+
+      // Create: owner of the referenced shared_profiles/{shareId}, pending status only
+      allow create: if isAuthenticated() &&
+                       isValidProfileInvite(request.resource.data) &&
+                       uidUnchanged() &&
+                       request.resource.data.status == 'pending' &&
+                       existsAfter(/databases/$(database)/documents/shared_profiles/$(request.resource.data.shareId)) &&
+                       getAfter(/databases/$(database)/documents/shared_profiles/$(request.resource.data.shareId)).data.ownerUid == request.auth.uid;
+
+      // Update: owner (role/status/encryptionKey/profileName only) OR target invitee (pending -> accepted only)
+      allow update: if isAuthenticated() &&
+                       isValidProfileInvite(request.resource.data) && (
+        (isDocOwner() &&
+         uidNotModified() &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+           'role',
+           'status',
+           'encryptionKey',
+           'profileName'
+         ])) ||
+        (isInviteTarget() &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+         resource.data.status == 'pending' &&
+         request.resource.data.status == 'accepted')
+      );
+
+      // Delete: owner OR verified target invitee
+      allow delete: if isDocOwner() || isInviteTarget();
+    }
+
+    // ===============================================================
+    // Default Deny — Block all other collections & subcollections
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

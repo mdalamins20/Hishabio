@@ -105,7 +105,7 @@ class _ProfileShareScreenState extends ConsumerState<ProfileShareScreen> {
     if (!mounted) return;
     setState(() => _isBusy = false);
     if (updated != null) {
-      _showSnack('Family Share enabled & encrypted on Google Drive!');
+      _showSnack('Family Share enabled! Live encrypted sync is now active.');
       await _loadMembers(updated);
     } else {
       _showSnack(service.lastError ?? 'Failed to enable sharing.', isError: true);
@@ -346,12 +346,12 @@ class _ProfileShareScreenState extends ConsumerState<ProfileShareScreen> {
               ),
               const SizedBox(height: 16),
               Text(
-                'Connect Google Drive',
+                'Connect Google Account',
                 style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 8),
               Text(
-                'Family Share syncs securely via your own free 15 GB Google Drive with AES-256 encryption.',
+                'Sign in once with Google for instant real-time AES-256 Family Share. Your personal profiles stay on your 15 GB Google Drive.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: theme.colorScheme.onSurfaceVariant, height: 1.45),
               ),
@@ -512,11 +512,11 @@ class _ProfileShareScreenState extends ConsumerState<ProfileShareScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Only "${profile.name}" will be shared as an AES-256 encrypted file on your Google Drive. Your other profiles stay 100% private.',
+            'Only "${profile.name}" will sync live using GZip + AES-256 encryption. Your personal profiles stay 100% private on Google Drive.',
             style: TextStyle(color: theme.colorScheme.onSurfaceVariant, height: 1.45, fontSize: 13.5),
           ),
           const SizedBox(height: 16),
-          _buildFeatureBullet(Icons.verified_user_outlined, 'AES-256 encrypted on your free 15 GB Google Drive', theme),
+          _buildFeatureBullet(Icons.verified_user_outlined, 'GZip + AES-256 encrypted real-time family sync', theme),
           const SizedBox(height: 8),
           _buildFeatureBullet(Icons.merge_type_rounded, 'Smart conflict-free merge across multiple phones', theme),
           const SizedBox(height: 8),
@@ -584,7 +584,7 @@ class _ProfileShareScreenState extends ConsumerState<ProfileShareScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Enter a family member\'s Gmail. They will see the invite directly inside Hishabio.',
+            'Enter a family member\'s Gmail. The invite appears instantly inside their Hishabio app (Gmail Invites tab).',
             style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 14),

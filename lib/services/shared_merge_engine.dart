@@ -1,5 +1,8 @@
 import 'dart:convert';
+import 'dart:io' show gzip;
+import 'package:crypto/crypto.dart';
 import 'package:encrypt/encrypt.dart' as enc;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'shared_sync_metadata.dart';
 
 /// Pure, deterministic, conflict-free merge & AES-256 crypto engine for Google Drive Shared Profiles.
@@ -23,6 +26,56 @@ class SharedMergeEngine {
 
   /// Generates a cryptographically secure 256-bit (32-byte) AES key in base64.
   static String generateEncryptionKey() => enc.Key.fromSecureRandom(32).base64;
+
+  /// Deterministic SHA-256 hex digest of the AES key used as a zero-knowledge join proof in Firestore Rules.
+  static String computeJoinTokenHash(String base64Key) {
+    return sha256.convert(utf8.encode(base64Key.trim())).toString();
+  }
+
+  /// Compresses JSON with GZip (~80% smaller) and encrypts with AES-256-CBC for single-doc Firestore storage.
+  static ({String encryptedPayload, String iv, String compression}) encryptCompressedPayload({
+    required Map<String, dynamic> innerPayload,
+    required String base64Key,
+  }) {
+    final jsonBytes = utf8.encode(jsonEncode(innerPayload));
+    final bool useGzip = !kIsWeb;
+    final List<int> rawBytes = useGzip ? gzip.encode(jsonBytes) : jsonBytes;
+
+    final key = enc.Key.fromBase64(base64Key);
+    final iv = enc.IV.fromSecureRandom(16);
+    final encrypter = enc.Encrypter(enc.AES(key, mode: enc.AESMode.cbc));
+    final encrypted = encrypter.encryptBytes(rawBytes, iv: iv);
+
+    return (
+      encryptedPayload: encrypted.base64,
+      iv: iv.base64,
+      compression: useGzip ? 'gzip' : 'none',
+    );
+  }
+
+  /// Decrypts and decompresses a single-doc Firestore payload, validating schema before returning.
+  static Map<String, dynamic> decryptCompressedPayload({
+    required String encryptedPayload,
+    required String ivBase64,
+    required String base64Key,
+    String compression = 'gzip',
+  }) {
+    if (encryptedPayload.isEmpty || ivBase64.isEmpty) {
+      throw const FormatException('Corrupted encrypted payload: missing data or IV.');
+    }
+    final key = enc.Key.fromBase64(base64Key);
+    final iv = enc.IV.fromBase64(ivBase64);
+    final encrypter = enc.Encrypter(enc.AES(key, mode: enc.AESMode.cbc));
+    final decryptedBytes = encrypter.decryptBytes(enc.Encrypted.fromBase64(encryptedPayload), iv: iv);
+
+    final List<int> jsonBytes = compression == 'gzip' ? gzip.decode(decryptedBytes) : decryptedBytes;
+    final inner = jsonDecode(utf8.decode(jsonBytes)) as Map<String, dynamic>;
+
+    if (inner['schemaVersion'] == null || inner['collections'] is! Map) {
+      throw const FormatException('Invalid shared profile schema: missing schemaVersion or collections.');
+    }
+    return inner;
+  }
 
   /// Encrypts the inner JSON payload using AES-256-CBC with a fresh random 16-byte IV.
   static String encryptEnvelope({

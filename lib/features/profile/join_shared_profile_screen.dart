@@ -301,7 +301,7 @@ class _JoinSharedProfileScreenState extends ConsumerState<JoinSharedProfileScree
               ),
               const SizedBox(height: 8),
               Text(
-                'Connect your Google account so Hishabio can securely sync shared profiles via Google Drive.',
+                'Connect your Google account so Hishabio can verify your identity and sync shared family profiles live.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: theme.colorScheme.onSurfaceVariant, height: 1.45),
               ),

@@ -40,12 +40,18 @@ final autoSyncProvider = Provider<AutoSyncService>((ref) {
   ref.listen(categoriesProvider, (_, _) => onDataChanged());
   ref.listen(splitBillProvider, (_, _) => onDataChanged());
 
-  // Trigger instant shared sync when switching into a shared profile
+  // Re-bind true real-time Firestore listener whenever the active profile switches or sharing toggles
   ref.listen(profileManagerProvider, (prev, next) {
-    final prevId = prev?.activeProfileId;
+    final prevProfile = prev?.activeProfile;
     final nextProfile = next.activeProfile;
-    if (nextProfile != null && nextProfile.isShared && prevId != nextProfile.id) {
-      service.triggerSharedSync(immediate: true);
+    final shareTargetChanged = prevProfile?.id != nextProfile?.id ||
+        prevProfile?.isShared != nextProfile?.isShared ||
+        prevProfile?.sharedFileId != nextProfile?.sharedFileId;
+    if (shareTargetChanged) {
+      service.bindRealtimeSharedListener(nextProfile);
+      if (nextProfile != null && nextProfile.isShared) {
+        service.triggerSharedSync(immediate: true);
+      }
     }
   });
 
@@ -57,8 +63,8 @@ class AutoSyncService {
   final Ref _ref;
   Timer? _syncTimer;
   Timer? _sharedSyncTimer;
-  Timer? _sharedPollTimer;
   StreamSubscription? _connectivitySubscription;
+  StreamSubscription? _realtimeSharedSub;
   bool _isSyncing = false;
   bool _hasPendingSync = false;
   bool _isSharedSyncing = false;
@@ -66,11 +72,10 @@ class AutoSyncService {
 
   AutoSyncService(this._ref) {
     _initConnectivityListener();
-    _startSharedProfilePolling();
-    // Initial check on startup if active profile is already shared
     Future.microtask(() {
       final active = _ref.read(profileManagerProvider).activeProfile;
       if (active != null && active.isShared) {
+        bindRealtimeSharedListener(active);
         triggerSharedSync(immediate: true);
       }
     });
@@ -91,23 +96,35 @@ class AutoSyncService {
     });
   }
 
-  /// Lightweight (~200-byte) metadata poll every 25s when viewing a shared profile.
-  void _startSharedProfilePolling() {
-    _sharedPollTimer?.cancel();
-    _sharedPollTimer = Timer.periodic(const Duration(seconds: 25), (_) async {
-      if (_isSharedSyncing) return;
-      final active = _ref.read(profileManagerProvider).activeProfile;
-      if (active == null || !active.isShared) return;
+  /// Subscribes to Firestore single-document real-time snapshots for instant ~0.5s live updates (0 idle reads!).
+  Future<void> bindRealtimeSharedListener(ProfileInfo? active) async {
+    await _realtimeSharedSub?.cancel();
+    _realtimeSharedSub = null;
 
-      final conn = await Connectivity().checkConnectivity();
-      if (conn.isEmpty || conn.first == ConnectivityResult.none) return;
+    if (active == null || !active.isShared || active.sharedFileId == null) return;
 
-      final sharedService = _ref.read(sharedProfileServiceProvider);
-      final changed = await sharedService.hasRemoteChanges(active);
-      if (changed) {
-        await syncActiveSharedProfile(pushLocalChanges: true);
-      }
-    });
+    final sharedService = _ref.read(sharedProfileServiceProvider);
+    // Ensure Firebase Auth is bridged silently before opening listener
+    await sharedService.currentUser;
+    final stream = sharedService.watchRemoteDocument(active);
+    if (stream == null) return;
+
+    _realtimeSharedSub = stream.listen(
+      (snapshot) {
+        if (_isSharedSyncing || !snapshot.exists || snapshot.data() == null) return;
+        final currentActive = _ref.read(profileManagerProvider).activeProfile;
+        if (currentActive == null || currentActive.sharedFileId != active.sharedFileId) return;
+
+        final remoteRev = ((snapshot.data()!['revision'] as num?)?.toInt() ?? 0).toString();
+        if (remoteRev != currentActive.lastRemoteModifiedTime) {
+          debugPrint('AutoSync Realtime: Remote revision changed ($remoteRev), syncing live...');
+          syncActiveSharedProfile(pushLocalChanges: false);
+        }
+      },
+      onError: (e) {
+        debugPrint('AutoSync Realtime listener error: $e');
+      },
+    );
   }
 
   void triggerSharedSync({bool immediate = false}) {
@@ -120,8 +137,8 @@ class AutoSyncService {
     if (immediate) {
       syncActiveSharedProfile(pushLocalChanges: true);
     } else {
-      // Fast 2-second debounce so family members see updates almost immediately
-      _sharedSyncTimer = Timer(const Duration(seconds: 2), () {
+      // 3-second debounce batches rapid edits into a single Firestore write
+      _sharedSyncTimer = Timer(const Duration(seconds: 3), () {
         syncActiveSharedProfile(pushLocalChanges: true);
       });
     }
@@ -146,7 +163,7 @@ class AutoSyncService {
     final account = await sharedService.currentUser;
     if (account == null) {
       _hasPendingSharedSync = false;
-      return const SharedSyncResult(success: false, message: 'Google Drive not signed in.');
+      return const SharedSyncResult(success: false, message: 'Sign in with Google to sync shared profiles.');
     }
 
     try {
@@ -171,14 +188,12 @@ class AutoSyncService {
   }
 
   void triggerSync({bool immediate = false}) {
-    // Cancel any existing timer to debounce the sync
     _syncTimer?.cancel();
     _hasPendingSync = true;
 
     if (immediate) {
       _performSync();
     } else {
-      // Debounce for 10 seconds to allow multiple quick changes to batch together
       _syncTimer = Timer(const Duration(seconds: 10), _performSync);
     }
   }
@@ -205,7 +220,6 @@ class AutoSyncService {
       return;
     }
 
-    // SAFEGUARD 1: Check if auto-backup is enabled
     final autoBackupEnabled = _ref.read(autoBackupProvider);
     if (!autoBackupEnabled) {
       debugPrint('AutoSync: Auto-backup disabled in settings. Sync skipped.');
@@ -213,7 +227,6 @@ class AutoSyncService {
       return;
     }
 
-    // SAFEGUARD 2: Never allow an empty database to automatically overwrite cloud backup
     final txs = _ref.read(transactionsProvider);
     final savs = _ref.read(savingsGoalsProvider);
     final buds = _ref.read(budgetsProvider);
@@ -252,7 +265,7 @@ class AutoSyncService {
   void dispose() {
     _syncTimer?.cancel();
     _sharedSyncTimer?.cancel();
-    _sharedPollTimer?.cancel();
+    _realtimeSharedSub?.cancel();
     _connectivitySubscription?.cancel();
   }
 }
