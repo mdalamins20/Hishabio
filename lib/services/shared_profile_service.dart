@@ -29,6 +29,7 @@ import '../providers/split_bill_provider.dart';
 import '../providers/subscriptions_provider.dart';
 import '../providers/sync_logs_provider.dart';
 import '../providers/transactions_provider.dart';
+import 'app_logger.dart';
 import 'google_drive_service.dart';
 import 'hive_helper.dart';
 import 'shared_merge_engine.dart';
@@ -220,9 +221,13 @@ class SharedProfileService {
         idToken: googleAuth.idToken,
       );
       final userCred = await _auth.signInWithCredential(credential);
+      try {
+        await userCred.user?.getIdToken(true);
+      } catch (_) {}
       return userCred.user;
     } catch (e, stack) {
       debugPrint('SharedProfileService._bridgeGoogleToFirebase error: $e\n$stack');
+      AppLogger.logCrash(e, stack, context: 'SharedProfileService._bridgeGoogleToFirebase');
       lastError = 'Firebase sign-in failed: $e';
       return null;
     }
@@ -273,6 +278,7 @@ class SharedProfileService {
     ProfileInfo profile, {
     bool allowCodeJoin = true,
     String codeJoinRole = 'editor',
+    bool forceNewShareId = false,
   }) async {
     lastError = null;
     final user = await _ensureAuthenticatedUser();
@@ -281,7 +287,7 @@ class SharedProfileService {
     try {
       await HiveHelper.openProfileBoxes(profile.id);
 
-      final shareId = (profile.sharedFileId != null && profile.sharedFileId!.isNotEmpty)
+      final shareId = (!forceNewShareId && profile.sharedFileId != null && profile.sharedFileId!.isNotEmpty)
           ? profile.sharedFileId!
           : const Uuid().v4().replaceAll('-', '');
       final encryptionKey = profile.sharedEncryptionKey ?? generateEncryptionKey();
@@ -368,8 +374,27 @@ class SharedProfileService {
       return updatedProfile;
     } catch (e, stack) {
       debugPrint('SharedProfileService.enableSharing error: $e\n$stack');
-      lastError = _friendlyError(e, fallback: 'Could not enable sharing');
+      AppLogger.logCrash(e, stack, context: 'SharedProfileService.enableSharing');
+      lastError = _friendlyError(e, fallback: 'Could not enable sharing', isOwnerAction: true);
       return null;
+    }
+  }
+
+  /// Ensures an owner's shared profile actually exists in Firestore (auto-migrates legacy Drive share IDs cleanly).
+  Future<ProfileInfo?> _ensureOwnerFirestoreDocExists(ProfileInfo profile) async {
+    if (!profile.isSharedOwner || profile.sharedFileId == null) return profile;
+    try {
+      final doc = await _firestore.collection(_profilesCollection).doc(profile.sharedFileId).get();
+      if (doc.exists && doc.data() != null) return profile;
+      AppLogger.logInfo('SharedProfileService: Legacy/missing Firestore doc for "${profile.name}", auto-migrating...');
+      return await enableSharing(
+        profile,
+        allowCodeJoin: profile.allowCodeJoin,
+        forceNewShareId: true,
+      );
+    } catch (e, stack) {
+      AppLogger.logCrash(e, stack, context: 'SharedProfileService._ensureOwnerFirestoreDocExists');
+      return profile;
     }
   }
 
@@ -385,15 +410,17 @@ class SharedProfileService {
     if (user == null) return null;
 
     try {
-      await _firestore.collection(_profilesCollection).doc(profile.sharedFileId).update({
+      final activeProfile = await _ensureOwnerFirestoreDocExists(profile) ?? profile;
+      await _firestore.collection(_profilesCollection).doc(activeProfile.sharedFileId).update({
         'allowCodeJoin': enabled,
         'codeJoinRole': role == 'viewer' ? 'viewer' : 'editor',
       });
-      final updated = profile.copyWith(allowCodeJoin: enabled);
+      final updated = activeProfile.copyWith(allowCodeJoin: enabled);
       await _ref.read(profileManagerProvider.notifier).updateProfile(updated);
       return updated;
-    } catch (e) {
-      lastError = _friendlyError(e, fallback: 'Could not update Code/QR setting');
+    } catch (e, stack) {
+      AppLogger.logCrash(e, stack, context: 'SharedProfileService.setCodeJoinEnabled');
+      lastError = _friendlyError(e, fallback: 'Could not update Code/QR setting', isOwnerAction: true);
       return null;
     }
   }
@@ -423,11 +450,15 @@ class SharedProfileService {
     }
 
     try {
-      final shareId = profile.sharedFileId!;
+      final activeProfile = await _ensureOwnerFirestoreDocExists(profile);
+      if (activeProfile == null || activeProfile.sharedFileId == null || activeProfile.sharedEncryptionKey == null) {
+        return false;
+      }
+      final shareId = activeProfile.sharedFileId!;
       final normalizedRole = role == 'viewer' ? 'viewer' : 'editor';
       final nowMs = DateTime.now().millisecondsSinceEpoch;
       final ownerEmail = (user.email ?? '').toLowerCase();
-      final ownerName = profile.ownerName ?? user.displayName ?? ownerEmail.split('@').first;
+      final ownerName = activeProfile.ownerName ?? user.displayName ?? ownerEmail.split('@').first;
 
       // 1. Add email to shared_profiles/{shareId}.invitedEmails using FieldPath (safe for dots in email!)
       await _firestore.collection(_profilesCollection).doc(shareId).update({
@@ -442,9 +473,9 @@ class SharedProfileService {
         'ownerUid': user.uid,
         'ownerEmail': ownerEmail,
         'ownerName': ownerName,
-        'profileName': profile.name,
+        'profileName': activeProfile.name,
         'role': normalizedRole,
-        'encryptionKey': profile.sharedEncryptionKey,
+        'encryptionKey': activeProfile.sharedEncryptionKey,
         'status': 'pending',
         'createdAt': nowMs,
       });
@@ -452,7 +483,8 @@ class SharedProfileService {
       return true;
     } catch (e, stack) {
       debugPrint('SharedProfileService.inviteByGmail error: $e\n$stack');
-      lastError = _friendlyError(e, fallback: 'Could not send Gmail invite');
+      AppLogger.logCrash(e, stack, context: 'SharedProfileService.inviteByGmail');
+      lastError = _friendlyError(e, fallback: 'Could not send Gmail invite', isOwnerAction: true);
       return false;
     }
   }
@@ -465,7 +497,18 @@ class SharedProfileService {
     if (user == null) return const [];
 
     try {
-      final doc = await _firestore.collection(_profilesCollection).doc(profile.sharedFileId).get();
+      var targetProfile = profile;
+      var doc = await _firestore.collection(_profilesCollection).doc(targetProfile.sharedFileId).get();
+      if ((!doc.exists || doc.data() == null) && targetProfile.isSharedOwner) {
+        final migrated = await enableSharing(
+          targetProfile,
+          allowCodeJoin: targetProfile.allowCodeJoin,
+          forceNewShareId: true,
+        );
+        if (migrated == null || migrated.sharedFileId == null) return const [];
+        targetProfile = migrated;
+        doc = await _firestore.collection(_profilesCollection).doc(targetProfile.sharedFileId).get();
+      }
       if (!doc.exists || doc.data() == null) return const [];
       final data = doc.data()!;
 
@@ -916,6 +959,7 @@ class SharedProfileService {
       return savedProfile;
     } catch (e, stack) {
       debugPrint('SharedProfileService._joinWithShareIdAndKey error: $e\n$stack');
+      AppLogger.logCrash(e, stack, context: 'SharedProfileService._joinWithShareIdAndKey');
       lastError = _friendlyError(e, fallback: 'Could not join shared profile');
       return null;
     }
@@ -989,6 +1033,20 @@ class SharedProfileService {
         }
 
         if (!doc.exists || doc.data() == null) {
+          if (profile.isSharedOwner) {
+            final migrated = await enableSharing(
+              profile,
+              allowCodeJoin: profile.allowCodeJoin,
+              forceNewShareId: true,
+            );
+            if (migrated != null) {
+              return const SharedSyncResult(
+                success: true,
+                message: 'Upgraded to live Firestore Family Share! Share the new QR/Code or invite members.',
+                localPushedRemote: true,
+              );
+            }
+          }
           return const SharedSyncResult(
             success: false,
             message: 'This shared profile was removed by its owner.',
@@ -1127,18 +1185,25 @@ class SharedProfileService {
       );
     } catch (e, stack) {
       debugPrint('SharedProfileService.syncSharedProfile error: $e\n$stack');
-      lastError = _friendlyError(e, fallback: 'Sync failed');
+      AppLogger.logCrash(e, stack, context: 'SharedProfileService.syncSharedProfile');
+      lastError = _friendlyError(e, fallback: 'Sync failed', isOwnerAction: profile.isSharedOwner);
       return SharedSyncResult(success: false, message: lastError!);
     } finally {
       _syncInFlight = false;
     }
   }
 
-  String _friendlyError(Object e, {required String fallback}) {
+  String _friendlyError(Object e, {required String fallback, bool isOwnerAction = false}) {
     final msg = e.toString();
     final lower = msg.toLowerCase();
     if (lower.contains('permission-denied')) {
+      if (isOwnerAction) {
+        return 'Firestore permission denied. Please make sure the latest Firestore Rules are published in Firebase Console.';
+      }
       return 'Permission denied. Ask the owner to invite your Gmail or enable Code/QR joining.';
+    }
+    if (lower.contains('not-found')) {
+      return 'Shared profile not found in cloud. Tap Sync Now or re-enable sharing.';
     }
     if (lower.contains('invalid or corrupted pad block') || lower.contains('formatexception')) {
       return 'Invalid or rotated Share Code. Ask the owner for a fresh QR or Share Code.';
