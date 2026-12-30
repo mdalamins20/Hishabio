@@ -27,23 +27,46 @@ class AppUpdateDialog extends StatefulWidget {
   });
 
   static bool _isDialogShowing = false;
+  static bool _isChecking = false;
+  static DateTime? _lastUpToDateCheckAt;
 
-  /// Silently checks for update on app startup and shows the mandatory dialog if available.
-  static Future<void> checkOnStartup(BuildContext context) async {
-    if (_isDialogShowing) return;
-    final result = await AppUpdateService.checkForUpdate(isManual: false);
-    if (!context.mounted) return;
-    if (result.hasUpdate && result.remote != null && result.matchedArtifact != null) {
-      await show(
-        context,
-        updateInfo: result.remote!,
-        artifact: result.matchedArtifact!,
-        installedInfo: result.installed,
-      );
+  /// Silently checks for update on startup/resume and immediately enforces the mandatory dialog if available.
+  /// Returns `true` if check completed (up-to-date or dialog shown), or `false` if network failed (eligible for retry).
+  static Future<bool> checkOnStartup(BuildContext context, {bool force = false}) async {
+    if (_isDialogShowing || _isChecking) return true;
+
+    // Avoid redundant network hits within 20s only if we just confirmed the user is up to date
+    if (!force &&
+        _lastUpToDateCheckAt != null &&
+        DateTime.now().difference(_lastUpToDateCheckAt!) < const Duration(seconds: 20)) {
+      return true;
+    }
+
+    _isChecking = true;
+    try {
+      final result = await AppUpdateService.checkForUpdate(isManual: false);
+      if (!context.mounted) return false;
+      if (result.hasUpdate && result.remote != null && result.matchedArtifact != null) {
+        _lastUpToDateCheckAt = null;
+        await show(
+          context,
+          updateInfo: result.remote!,
+          artifact: result.matchedArtifact!,
+          installedInfo: result.installed,
+        );
+        return true;
+      }
+      if (result.remote != null) {
+        _lastUpToDateCheckAt = DateTime.now();
+        return true;
+      }
+      return false;
+    } finally {
+      _isChecking = false;
     }
   }
 
-  /// Displays the non-dismissible mandatory update dialog.
+  /// Displays the non-dismissible mandatory update dialog above all routes.
   static Future<void> show(
     BuildContext context, {
     required AppUpdateInfo updateInfo,
@@ -55,6 +78,7 @@ class AppUpdateDialog extends StatefulWidget {
     try {
       await showDialog<void>(
         context: context,
+        useRootNavigator: true,
         barrierDismissible: false,
         builder: (_) => AppUpdateDialog(
           updateInfo: updateInfo,

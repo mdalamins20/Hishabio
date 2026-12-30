@@ -199,7 +199,7 @@ class AppUpdateService {
         final response = await http.get(
           uri,
           headers: const {'Cache-Control': 'no-cache'},
-        ).timeout(const Duration(seconds: 8));
+        ).timeout(const Duration(seconds: 10));
 
         if (response.statusCode == 200 && response.body.trim().isNotEmpty) {
           final decoded = jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: true));

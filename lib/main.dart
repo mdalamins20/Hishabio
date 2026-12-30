@@ -2,8 +2,12 @@ import 'dart:convert';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'services/app_logger.dart';
+import 'widgets/app_update_dialog.dart';
 import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -67,6 +71,12 @@ void onBackgroundNotificationResponse(NotificationResponse response) async {
 void main() async {
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+    SystemChrome.setSystemUIOverlayStyle(AppTheme.lightSystemUiOverlayStyle);
+    try {
+      await Firebase.initializeApp();
+    } catch (e) {
+      debugPrint('Firebase init skipped/failed: $e');
+    }
     await AppLogger.initialize();
 
     FlutterError.onError = (FlutterErrorDetails details) {
@@ -143,15 +153,53 @@ class HishabioApp extends ConsumerStatefulWidget {
   ConsumerState<HishabioApp> createState() => _HishabioAppState();
 }
 
-class _HishabioAppState extends ConsumerState<HishabioApp> {
+class _HishabioAppState extends ConsumerState<HishabioApp> with WidgetsBindingObserver {
   final QuickActions quickActions = const QuickActions();
   String? _pendingQuickAction;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+  bool _initialUpdateChecked = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb) {
       _setupQuickActions();
+      _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
+        if (results.isNotEmpty && results.first != ConnectivityResult.none) {
+          _triggerGlobalUpdateCheck(force: true);
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _connectivitySub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Always re-check for mandatory updates whenever the user returns to Hishabio
+      _triggerGlobalUpdateCheck(force: false);
+    }
+  }
+
+  Future<void> _triggerGlobalUpdateCheck({bool force = false, bool retryOnce = false}) async {
+    if (kIsWeb) return;
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) return;
+    final completed = await AppUpdateDialog.checkOnStartup(ctx, force: force);
+    if (!completed && retryOnce) {
+      Future.delayed(const Duration(seconds: 3), () {
+        final retryCtx = navigatorKey.currentContext;
+        if (retryCtx != null && retryCtx.mounted) {
+          AppUpdateDialog.checkOnStartup(retryCtx, force: true);
+        }
+      });
     }
   }
 
@@ -211,11 +259,16 @@ class _HishabioAppState extends ConsumerState<HishabioApp> {
         AppNavigatorObserver(),
       ],
       builder: (context, child) {
-        return AppTouchTracker(child: child ?? const SizedBox());
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: isDark ? AppTheme.darkSystemUiOverlayStyle : AppTheme.lightSystemUiOverlayStyle,
+          child: AppTouchTracker(child: child ?? const SizedBox()),
+        );
       },
       title: 'Hishabio',
       debugShowCheckedModeBanner: false,
       theme: _buildTheme(context, Brightness.light, locale, fontFamily),
+      darkTheme: _buildTheme(context, Brightness.dark, locale, fontFamily),
       themeMode: themeMode,
       themeAnimationDuration: Duration.zero,
       locale: locale,
@@ -235,6 +288,13 @@ class _HishabioAppState extends ConsumerState<HishabioApp> {
       ],
       home: splashFinished.when(
         data: (_) {
+          if (!_initialUpdateChecked) {
+            _initialUpdateChecked = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _triggerGlobalUpdateCheck(force: true, retryOnce: true);
+            });
+          }
+
           // If there's a pending quick action, execute it after the frame
           if (_pendingQuickAction != null) {
             WidgetsBinding.instance.addPostFrameCallback((_) {

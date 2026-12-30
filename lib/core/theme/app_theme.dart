@@ -1,7 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
+  static const SystemUiOverlayStyle lightSystemUiOverlayStyle = SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+    statusBarBrightness: Brightness.light,
+    systemNavigationBarColor: backgroundColor,
+    systemNavigationBarIconBrightness: Brightness.dark,
+  );
+
+  static const SystemUiOverlayStyle darkSystemUiOverlayStyle = SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    statusBarBrightness: Brightness.dark,
+    systemNavigationBarColor: darkBackground,
+    systemNavigationBarIconBrightness: Brightness.light,
+  );
   // Primary
   static const primaryColor = Color(0xFF002743);
   static const onPrimary = Color(0xFFFFFFFF);
@@ -85,7 +101,9 @@ class AppTheme {
     appBarTheme: const AppBarTheme(
       backgroundColor: surface,
       elevation: 0,
+      scrolledUnderElevation: 0,
       centerTitle: false,
+      systemOverlayStyle: lightSystemUiOverlayStyle,
       iconTheme: IconThemeData(color: primaryColor),
       titleTextStyle: TextStyle(
         color: primaryColor,
@@ -166,7 +184,9 @@ class AppTheme {
     appBarTheme: const AppBarTheme(
       backgroundColor: darkBackground,
       elevation: 0,
+      scrolledUnderElevation: 0,
       centerTitle: false,
+      systemOverlayStyle: darkSystemUiOverlayStyle,
       iconTheme: IconThemeData(color: darkOnSurface),
       titleTextStyle: TextStyle(
         color: darkOnSurface,
