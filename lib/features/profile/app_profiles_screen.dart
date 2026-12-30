@@ -11,6 +11,10 @@ import '../../providers/profile_manager.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../settings/settings_screen.dart';
+import 'profile_share_screen.dart';
+import 'join_shared_profile_screen.dart';
+import '../../services/shared_profile_service.dart';
+import '../../services/shared_sync_metadata.dart';
 
 
 class AppProfilesScreen extends ConsumerStatefulWidget {
@@ -329,27 +333,42 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
   }
 
   void _showDeleteConfirmation(BuildContext context, ProfileInfo profile) {
+    final isSharedOwner = profile.isSharedOwner;
+    final isSharedMember = profile.isShared && !isSharedOwner;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Delete Profile?'),
-        content: Text('Are you sure you want to delete the profile "${profile.name}"? This action cannot be undone.'),
+        title: Text(isSharedMember ? 'Leave & Remove Profile?' : 'Delete Profile?'),
+        content: Text(
+          isSharedOwner
+              ? 'This is a shared family profile. Deleting it will revoke family members\' access and remove "${profile.name}" from this phone.'
+              : isSharedMember
+                  ? 'You will leave "${profile.name}" and remove its local copy from this phone. The owner\'s data will stay safe.'
+                  : 'Are you sure you want to delete the profile "${profile.name}"? This action cannot be undone.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
-              ref.read(profileManagerProvider.notifier).deleteProfile(profile.id);
+            onPressed: () async {
               Navigator.pop(ctx);
+              if (profile.isShared) {
+                await ref.read(sharedProfileServiceProvider).stopSharingOrLeave(
+                      profile,
+                      deleteLocalProfile: false,
+                    );
+              }
+              await SharedSyncMetadata.clear(profile.id);
+              await ref.read(profileManagerProvider.notifier).deleteProfile(profile.id);
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.redAccent,
               foregroundColor: Colors.white,
             ),
-            child: const Text('Delete'),
+            child: Text(isSharedMember ? 'Leave' : 'Delete'),
           ),
         ],
       ),
@@ -400,8 +419,63 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
               const SizedBox(height: 16),
               Text('Switch Profile', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface, letterSpacing: -0.5)),
               const SizedBox(height: 8),
-              Text('Manage your personal and business accounts in one place.', style: TextStyle(fontSize: 16, color: theme.colorScheme.onSurfaceVariant)),
-              const SizedBox(height: 32),
+              Text('Manage your personal and shared family accounts in one place.', style: TextStyle(fontSize: 16, color: theme.colorScheme.onSurfaceVariant)),
+              const SizedBox(height: 20),
+
+              // Join Shared Profile Action Card (QR / Share Code / Gmail Invites)
+              GestureDetector(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const JoinSharedProfileScreen()),
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0A3D62),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF0A3D62).withValues(alpha: 0.2),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.group_add_rounded, color: Colors.white, size: 22),
+                      ),
+                      const SizedBox(width: 14),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Join Shared Family Profile',
+                              style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Scan QR, paste Share Code, or accept Gmail invite',
+                              style: TextStyle(color: Colors.white70, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, color: Colors.white70),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
               
               // Profiles Grid
               GridView.builder(
@@ -490,12 +564,48 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
               ],
             ),
             const Spacer(),
-            Text(profile.name.toUpperCase(), style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurfaceVariant, letterSpacing: 1.1)),
+            Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    profile.isShared
+                        ? (profile.isReadOnlyViewer
+                            ? 'VIEW ONLY'
+                            : profile.isSharedOwner
+                                ? 'SHARED • OWNER'
+                                : 'SHARED • EDITOR')
+                        : profile.name.toUpperCase(),
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: profile.isShared
+                          ? (profile.isReadOnlyViewer ? const Color(0xFFD97706) : const Color(0xFF059669))
+                          : theme.colorScheme.onSurfaceVariant,
+                      letterSpacing: 1.0,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 4),
             Text(profile.name, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface), maxLines: 1, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 8),
             Row(
               children: [
+                GestureDetector(
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => ProfileShareScreen(profileId: profile.id)),
+                  ),
+                  child: Icon(
+                    profile.isShared ? Icons.people_alt_rounded : Icons.share_outlined,
+                    size: 19,
+                    color: profile.isShared ? const Color(0xFF059669) : const Color(0xFF0A3D62),
+                  ),
+                ),
+                const SizedBox(width: 12),
                 GestureDetector(
                   onTap: () => _showAddEditProfileSheet(context, profileToEdit: profile),
                   child: Icon(Icons.edit_outlined, size: 18, color: theme.colorScheme.onSurfaceVariant),

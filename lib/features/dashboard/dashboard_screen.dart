@@ -24,8 +24,10 @@ import '../tools/split_bill_screen.dart';
 import '../../providers/user_provider.dart';
 import '../../providers/accounts_provider.dart';
 import '../profile/app_profiles_screen.dart';
+import '../profile/profile_share_screen.dart';
 import '../../providers/profile_manager.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/auto_sync_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -283,16 +285,27 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   orElse: () => income - expense,
                 );
 
-                return SingleChildScrollView(
-                  physics: const ClampingScrollPhysics(),
+                final activeProfile = ref.watch(profileManagerProvider).activeProfile;
+                final isSharedSyncing = ref.watch(sharedSyncInProgressProvider);
+
+                Widget scrollContent = SingleChildScrollView(
+                  physics: activeProfile?.isShared == true
+                      ? const AlwaysScrollableScrollPhysics()
+                      : const ClampingScrollPhysics(),
                   child: Column(
                     children: [
                       const SizedBox(height: 16),
-                      Builder(
-                        builder: (context) {
-                          final activeProfileName = ref.watch(profileManagerProvider).activeProfile?.name ?? 'User';
-                          return _buildBalanceCard(totalBalance, income, expense, activeProfileName, theme, currencySymbol);
-                        }
+                      if (activeProfile != null && activeProfile.isShared) ...[
+                        _buildSharedProfileBanner(activeProfile, isSharedSyncing, theme),
+                        const SizedBox(height: 12),
+                      ],
+                      _buildBalanceCard(
+                        totalBalance,
+                        income,
+                        expense,
+                        activeProfile?.name ?? 'User',
+                        theme,
+                        currencySymbol,
                       ),
                       const SizedBox(height: 16),
                       _buildMainActionButtons(context),
@@ -306,6 +319,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     ],
                   ),
                 );
+
+                if (activeProfile != null && activeProfile.isShared) {
+                  return RefreshIndicator(
+                    color: const Color(0xFF0A3D62),
+                    onRefresh: () async {
+                      await ref.read(autoSyncProvider).syncActiveSharedProfile(pushLocalChanges: true);
+                    },
+                    child: scrollContent,
+                  );
+                }
+                return scrollContent;
               },
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, s) => Center(child: Text('Error: $e')),
@@ -430,7 +454,80 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
+  Widget _buildSharedProfileBanner(ProfileInfo profile, bool isSyncing, ThemeData theme) {
+    final isViewer = profile.isReadOnlyViewer;
+    final badgeColor = isViewer ? const Color(0xFFD97706) : const Color(0xFF059669);
+    final statusText = isViewer
+        ? 'View-Only Shared Profile • By ${profile.ownerName ?? 'Owner'}'
+        : profile.isSharedOwner
+            ? 'Family Share Active • Owner'
+            : 'Shared Family Profile • Editor';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: GestureDetector(
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => ProfileShareScreen(profileId: profile.id)),
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: theme.cardTheme.color,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6)),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                isViewer ? Icons.visibility_outlined : Icons.groups_rounded,
+                size: 18,
+                color: badgeColor,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  statusText,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (isSyncing)
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF0A3D62)),
+                )
+              else
+                Icon(Icons.chevron_right_rounded, size: 18, color: theme.colorScheme.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildMainActionButtons(BuildContext context) {
+    void guardViewerOrRun(VoidCallback action) {
+      final active = ref.read(profileManagerProvider).activeProfile;
+      if (active != null && active.isReadOnlyViewer) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('View-Only access: Ask the profile owner for Editor role to add entries.'),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        );
+        return;
+      }
+      action();
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Row(
@@ -441,7 +538,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               icon: Icons.arrow_downward_rounded,
               label: 'Income',
               color: const Color(0xFF10B981),
-              onTap: () {
+              onTap: () => guardViewerOrRun(() {
                 final accounts = ref.read(accountsProvider);
                 if (accounts.isEmpty) {
                   _showCreateWalletDialog();
@@ -451,7 +548,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     settings: const RouteSettings(arguments: 'Income'),
                   ));
                 }
-              },
+              }),
             ),
           ),
           const SizedBox(width: 16),
@@ -461,7 +558,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               icon: Icons.arrow_upward_rounded,
               label: 'Expense',
               color: const Color(0xFFF43F5E),
-              onTap: () {
+              onTap: () => guardViewerOrRun(() {
                 final accounts = ref.read(accountsProvider);
                 if (accounts.isEmpty) {
                   _showCreateWalletDialog();
@@ -471,7 +568,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     settings: const RouteSettings(arguments: 'Expense'),
                   ));
                 }
-              },
+              }),
             ),
           ),
         ],

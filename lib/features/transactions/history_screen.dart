@@ -6,7 +6,9 @@ import '../../providers/transactions_provider.dart';
 import '../../providers/categories_provider.dart';
 import '../../models/transaction.dart';
 import '../../models/category_model.dart';
+import '../../providers/profile_manager.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/shared_sync_metadata.dart';
 
 import 'transaction_receipt_screen.dart';
 import 'add_transaction_screen.dart';
@@ -847,6 +849,26 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
+                      Builder(
+                        builder: (_) {
+                          final activeProfile = ref.watch(profileManagerProvider).activeProfile;
+                          if (activeProfile == null || !activeProfile.isShared) return const SizedBox.shrink();
+                          final author = SharedSyncMetadata.getUpdatedBy(activeProfile.id, 'transactions', t.id);
+                          if (author == null) return const SizedBox.shrink();
+                          return Flexible(
+                            child: Text(
+                              ' • by $author',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF0A3D62).withValues(alpha: 0.78),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ],
                   ),
                 ],
@@ -870,6 +892,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   void _showTransactionOptions(Transaction t) {
     final theme = Theme.of(context);
+    final isReadOnlyViewer = ref.read(profileManagerProvider).activeProfile?.isReadOnlyViewer == true;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -901,27 +924,44 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       );
                     },
                   ),
-                  ListTile(
-                    leading: Icon(Icons.edit_outlined, color: theme.colorScheme.secondary),
-                    title: const Text('Edit Transaction'),
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => AddTransactionScreen(existingTransaction: t),
-                        ),
-                      );
-                    },
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.delete_outline, color: Colors.red),
-                    title: const Text('Delete Transaction', style: TextStyle(color: Colors.red)),
-                    onTap: () {
-                      Navigator.pop(context);
-                      _showDeleteDialog(t);
-                    },
-                  ),
+                  if (!isReadOnlyViewer) ...[
+                    ListTile(
+                      leading: Icon(Icons.edit_outlined, color: theme.colorScheme.secondary),
+                      title: const Text('Edit Transaction'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => AddTransactionScreen(existingTransaction: t),
+                          ),
+                        );
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.delete_outline, color: Colors.red),
+                      title: const Text('Delete Transaction', style: TextStyle(color: Colors.red)),
+                      onTap: () {
+                        Navigator.pop(context);
+                        _showDeleteDialog(t);
+                      },
+                    ),
+                  ] else
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                      child: Row(
+                        children: [
+                          Icon(Icons.visibility_outlined, size: 16, color: theme.colorScheme.onSurfaceVariant),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'View-Only shared profile — editing and deleting are disabled.',
+                              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
