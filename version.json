@@ -1,26 +1,26 @@
 {
   "latest_version": "2026.12.30",
-  "latest_version_code": 6,
+  "latest_version_code": 7,
   "force_update": true,
-  "released_at": "2026-12-30T11:40:11Z",
+  "released_at": "2026-12-30T12:13:33Z",
   "changelog": [
-    "🛠️ Stay under Firestore 1000-expression rules limit and auto-migrate legacy Drive share IDs"
+    "🛠️ Resolve Notes crash, Family Share key rotation, and 30+ stability bugs"
   ],
   "apks": {
     "arm64-v8a": {
-      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.12.30+6/Hishabio-v2026.12.30-b6-arm64-v8a.apk",
-      "sha256": "39ddbccf41a584a5e2b7822882aa1b5f2157fed421567ff1fad9cf67b4791d80",
-      "size_mb": 37.52
+      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.12.30+7/Hishabio-v2026.12.30-b7-arm64-v8a.apk",
+      "sha256": "c693e8c02c96cc76139042e8ec14aed69f912ec25078ac5581a507fef51ec827",
+      "size_mb": 37.59
     },
     "armeabi-v7a": {
-      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.12.30+6/Hishabio-v2026.12.30-b6-armeabi-v7a.apk",
-      "sha256": "dd049460683eb8ad8a3753a702e46eb2f3888137b900d1b7773350c3d5cf2252",
-      "size_mb": 34.31
+      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.12.30+7/Hishabio-v2026.12.30-b7-armeabi-v7a.apk",
+      "sha256": "b84945358f975e0868d631d207ede3cd05cf28a54e55e3df046161b8f083ee7f",
+      "size_mb": 34.36
     },
     "x86_64": {
-      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.12.30+6/Hishabio-v2026.12.30-b6-x86_64.apk",
-      "sha256": "58200b912ad51d0d4100acc1f5cd7bedc1ebc97346436203f2864a1c24042269",
-      "size_mb": 39.98
+      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.12.30+7/Hishabio-v2026.12.30-b7-x86_64.apk",
+      "sha256": "16e1cca66d4ba4044ccc69f76bf1b9de112af07cacb61da61d27fb3cc33b2bab",
+      "size_mb": 40.0
     }
   }
 }
