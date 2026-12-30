@@ -12,8 +12,74 @@ class ProfileInfo {
   final String name;
   final int? iconCodePoint;
   final String? imagePath;
+  final bool isShared;
+  final String? sharedFileId;
+  final String? sharedRole; // 'owner', 'editor', 'viewer'
+  final String? ownerEmail;
+  final String? ownerName;
+  final String? sharedEncryptionKey;
+  final String? lastSharedSyncAt;
+  final String? lastRemoteModifiedTime;
+  final bool allowCodeJoin;
 
-  ProfileInfo({required this.id, required this.name, this.iconCodePoint, this.imagePath});
+  ProfileInfo({
+    required this.id,
+    required this.name,
+    this.iconCodePoint,
+    this.imagePath,
+    this.isShared = false,
+    this.sharedFileId,
+    this.sharedRole,
+    this.ownerEmail,
+    this.ownerName,
+    this.sharedEncryptionKey,
+    this.lastSharedSyncAt,
+    this.lastRemoteModifiedTime,
+    this.allowCodeJoin = false,
+  });
+
+  bool get isSharedOwner => isShared && sharedRole == 'owner';
+  bool get isSharedEditor => isShared && (sharedRole == 'owner' || sharedRole == 'editor');
+  bool get isReadOnlyViewer => isShared && sharedRole == 'viewer';
+
+  ProfileInfo copyWith({
+    String? id,
+    String? name,
+    int? iconCodePoint,
+    bool clearIconCodePoint = false,
+    String? imagePath,
+    bool clearImagePath = false,
+    bool? isShared,
+    String? sharedFileId,
+    bool clearSharedFileId = false,
+    String? sharedRole,
+    bool clearSharedRole = false,
+    String? ownerEmail,
+    bool clearOwnerEmail = false,
+    String? ownerName,
+    bool clearOwnerName = false,
+    String? sharedEncryptionKey,
+    bool clearSharedEncryptionKey = false,
+    String? lastSharedSyncAt,
+    String? lastRemoteModifiedTime,
+    bool? allowCodeJoin,
+  }) {
+    return ProfileInfo(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      iconCodePoint: clearIconCodePoint ? null : (iconCodePoint ?? this.iconCodePoint),
+      imagePath: clearImagePath ? null : (imagePath ?? this.imagePath),
+      isShared: isShared ?? this.isShared,
+      sharedFileId: clearSharedFileId ? null : (sharedFileId ?? this.sharedFileId),
+      sharedRole: clearSharedRole ? null : (sharedRole ?? this.sharedRole),
+      ownerEmail: clearOwnerEmail ? null : (ownerEmail ?? this.ownerEmail),
+      ownerName: clearOwnerName ? null : (ownerName ?? this.ownerName),
+      sharedEncryptionKey: clearSharedEncryptionKey ? null : (sharedEncryptionKey ?? this.sharedEncryptionKey),
+      lastSharedSyncAt: lastSharedSyncAt ?? this.lastSharedSyncAt,
+      lastRemoteModifiedTime: lastRemoteModifiedTime ?? this.lastRemoteModifiedTime,
+      allowCodeJoin: allowCodeJoin ?? this.allowCodeJoin,
+    );
+  }
 
   factory ProfileInfo.fromJson(Map<dynamic, dynamic> json) {
     return ProfileInfo(
@@ -21,6 +87,15 @@ class ProfileInfo {
       name: json['name'] as String,
       iconCodePoint: json['iconCodePoint'] as int?,
       imagePath: json['imagePath'] as String?,
+      isShared: json['isShared'] == true,
+      sharedFileId: json['sharedFileId']?.toString(),
+      sharedRole: json['sharedRole']?.toString(),
+      ownerEmail: json['ownerEmail']?.toString(),
+      ownerName: json['ownerName']?.toString(),
+      sharedEncryptionKey: json['sharedEncryptionKey']?.toString(),
+      lastSharedSyncAt: json['lastSharedSyncAt']?.toString(),
+      lastRemoteModifiedTime: json['lastRemoteModifiedTime']?.toString(),
+      allowCodeJoin: json['allowCodeJoin'] == true,
     );
   }
 
@@ -30,6 +105,15 @@ class ProfileInfo {
       'name': name,
       if (iconCodePoint != null) 'iconCodePoint': iconCodePoint,
       if (imagePath != null) 'imagePath': imagePath,
+      if (isShared) 'isShared': isShared,
+      if (sharedFileId != null) 'sharedFileId': sharedFileId,
+      if (sharedRole != null) 'sharedRole': sharedRole,
+      if (ownerEmail != null) 'ownerEmail': ownerEmail,
+      if (ownerName != null) 'ownerName': ownerName,
+      if (sharedEncryptionKey != null) 'sharedEncryptionKey': sharedEncryptionKey,
+      if (lastSharedSyncAt != null) 'lastSharedSyncAt': lastSharedSyncAt,
+      if (lastRemoteModifiedTime != null) 'lastRemoteModifiedTime': lastRemoteModifiedTime,
+      if (allowCodeJoin) 'allowCodeJoin': allowCodeJoin,
     };
   }
 }
@@ -90,13 +174,56 @@ class ProfileManagerNotifier extends Notifier<ProfileState> {
   Future<void> editProfile(String id, String newName, {int? iconCodePoint, String? imagePath}) async {
     final updatedProfiles = state.profiles.map((p) {
       if (p.id == id) {
-        return ProfileInfo(id: id, name: newName, iconCodePoint: iconCodePoint, imagePath: imagePath);
+        return p.copyWith(
+          name: newName,
+          iconCodePoint: iconCodePoint,
+          imagePath: imagePath,
+        );
       }
       return p;
     }).toList();
     
     await _box.put(profilesKey, updatedProfiles.map((e) => e.toJson()).toList());
     state = ProfileState(profiles: updatedProfiles, activeProfileId: state.activeProfileId);
+  }
+
+  Future<void> updateProfile(ProfileInfo updated) async {
+    final updatedProfiles = state.profiles.map((p) {
+      if (p.id == updated.id) return updated;
+      return p;
+    }).toList();
+
+    await _box.put(profilesKey, updatedProfiles.map((e) => e.toJson()).toList());
+    state = ProfileState(profiles: updatedProfiles, activeProfileId: state.activeProfileId);
+  }
+
+  Future<ProfileInfo> addOrUpdateSharedProfile(ProfileInfo sharedProfile, {bool switchToIt = true}) async {
+    final existingIdx = state.profiles.indexWhere(
+      (p) => p.id == sharedProfile.id || (sharedProfile.sharedFileId != null && p.sharedFileId == sharedProfile.sharedFileId),
+    );
+
+    List<ProfileInfo> updatedProfiles;
+    ProfileInfo targetProfile;
+    if (existingIdx != -1) {
+      final existing = state.profiles[existingIdx];
+      targetProfile = sharedProfile.copyWith(id: existing.id);
+      updatedProfiles = [...state.profiles];
+      updatedProfiles[existingIdx] = targetProfile;
+    } else {
+      targetProfile = sharedProfile;
+      updatedProfiles = [...state.profiles, targetProfile];
+    }
+
+    await _box.put(profilesKey, updatedProfiles.map((e) => e.toJson()).toList());
+    await HiveHelper.openProfileBoxes(targetProfile.id);
+
+    if (switchToIt) {
+      await _box.put(currentProfileKey, targetProfile.id);
+      state = ProfileState(profiles: updatedProfiles, activeProfileId: targetProfile.id);
+    } else {
+      state = ProfileState(profiles: updatedProfiles, activeProfileId: state.activeProfileId);
+    }
+    return targetProfile;
   }
 
   Future<void> deleteProfile(String id) async {

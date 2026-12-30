@@ -81,6 +81,9 @@ dependencies:
   googleapis_auth: ^2.3.3
   http: ^1.6.0
   flutter_quill: ^11.5.1
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.5.1
+  encrypt: ^5.0.3
 
 dev_dependencies:
   flutter_test:
