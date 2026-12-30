@@ -1,26 +1,25 @@
 {
   "latest_version": "2026.12.30",
-  "latest_version_code": 5,
+  "latest_version_code": 6,
   "force_update": true,
-  "released_at": "2026-12-30T10:51:22Z",
+  "released_at": "2026-12-30T11:40:11Z",
   "changelog": [
-    "🛠️ Enforce mandatory auto-update on app open/resume and fix status bar icon visibility across all screens",
-    "✨ Upgrade Family Share to real-time Firestore single-doc sync with GZip + AES-256 encryption"
+    "🛠️ Stay under Firestore 1000-expression rules limit and auto-migrate legacy Drive share IDs"
   ],
   "apks": {
     "arm64-v8a": {
-      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.12.30+5/Hishabio-v2026.12.30-b5-arm64-v8a.apk",
-      "sha256": "9ce3a90f6d984b6f061e702a02293092471c55e40bf74180fe7097d69facac68",
+      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.12.30+6/Hishabio-v2026.12.30-b6-arm64-v8a.apk",
+      "sha256": "39ddbccf41a584a5e2b7822882aa1b5f2157fed421567ff1fad9cf67b4791d80",
       "size_mb": 37.52
     },
     "armeabi-v7a": {
-      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.12.30+5/Hishabio-v2026.12.30-b5-armeabi-v7a.apk",
-      "sha256": "71886e7014cf1395ba6b5aa2ba3654ba037be62610410e1912db8bd6c8867830",
-      "size_mb": 34.3
+      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.12.30+6/Hishabio-v2026.12.30-b6-armeabi-v7a.apk",
+      "sha256": "dd049460683eb8ad8a3753a702e46eb2f3888137b900d1b7773350c3d5cf2252",
+      "size_mb": 34.31
     },
     "x86_64": {
-      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.12.30+5/Hishabio-v2026.12.30-b5-x86_64.apk",
-      "sha256": "3d4f0a49151905ad3e99b231be3cda840ceb233c49a58eeb48d7678619257707",
+      "url": "https://github.com/mdalamins20/Hishabio/releases/download/v2026.12.30+6/Hishabio-v2026.12.30-b6-x86_64.apk",
+      "sha256": "58200b912ad51d0d4100acc1f5cd7bedc1ebc97346436203f2864a1c24042269",
       "size_mb": 39.98
     }
   }
