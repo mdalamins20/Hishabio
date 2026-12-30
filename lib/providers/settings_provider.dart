@@ -126,7 +126,7 @@ class LastBackupNotifier extends Notifier<DateTime?> {
   Future<void> _loadState() async {
     final prefs = await SharedPreferences.getInstance();
     final iso = prefs.getString('last_backup_time');
-    if (iso != null) state = DateTime.parse(iso);
+    if (iso != null) state = DateTime.tryParse(iso);
   }
   Future<void> update() async {
     state = DateTime.now();

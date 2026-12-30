@@ -263,7 +263,7 @@ class SubscriptionsScreen extends ConsumerWidget {
                       );
                     }
                   );
-                  if (date != null) setModalState(() => selectedDate = date);
+                  if (date != null && context.mounted) setModalState(() => selectedDate = date);
                 },
                 child: Container(
                   padding: const EdgeInsets.all(16),
@@ -324,10 +324,16 @@ class SubscriptionsScreen extends ConsumerWidget {
                       return;
                     }
                     
+                    final parsedAmount = double.tryParse(amountController.text.replaceAll(',', '').trim());
+                    if (parsedAmount == null || parsedAmount <= 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter a valid positive amount')));
+                      return;
+                    }
+                    
                     final sub = Subscription(
                       id: const Uuid().v4(),
-                      title: titleController.text,
-                      amount: double.parse(amountController.text.replaceAll(',', '')),
+                      title: titleController.text.trim(),
+                      amount: parsedAmount,
                       nextRenewal: selectedDate!,
                       frequency: selectedFrequency,
                       category: selectedCategory,
@@ -415,7 +421,7 @@ class _SubscriptionCountdownState extends State<SubscriptionCountdown> {
   @override
   void initState() {
     super.initState();
-    _updateTime();
+    _timeLeft = widget.targetDate.difference(DateTime.now());
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _updateTime());
   }
 

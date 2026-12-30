@@ -25,17 +25,19 @@ class TransactionsNotifier extends Notifier<List<Transaction>> {
   @override
   List<Transaction> build() {
     // Watch profile manager to rebuild when profile changes
-    ref.watch(profileManagerProvider);
-    
+    final profileState = ref.watch(profileManagerProvider);
+    if (!Hive.isBoxOpen(_boxName)) return [];
     final box = Hive.box<Transaction>(_boxName);
     final transactions = box.values.toList()..sort((a, b) => b.date.compareTo(a.date));
     
-    // Auto-sync missing categories from existing transactions
-    Future.microtask(() {
-      if (ref.read(categoriesProvider).isNotEmpty) {
-        ref.read(categoriesProvider.notifier).batchProcessCategories(transactions);
-      }
-    });
+    // Auto-sync missing categories from existing transactions (skip on read-only viewer profiles)
+    if (!(profileState.activeProfile?.isReadOnlyViewer ?? false)) {
+      Future.microtask(() {
+        if (ref.read(categoriesProvider).isNotEmpty) {
+          ref.read(categoriesProvider.notifier).batchProcessCategories(transactions);
+        }
+      });
+    }
 
     return transactions;
   }
@@ -43,7 +45,7 @@ class TransactionsNotifier extends Notifier<List<Transaction>> {
 
 
   Future<void> addTransaction(Transaction transaction, {String? accountId}) async {
-
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<Transaction>(_boxName);
 
     // 1. Always save locally first (Optimistic UI)
@@ -85,7 +87,7 @@ class TransactionsNotifier extends Notifier<List<Transaction>> {
   }
 
   Future<void> importTransactions(List<Transaction> transactions) async {
-    if (transactions.isEmpty) return;
+    if (transactions.isEmpty || !Hive.isBoxOpen(_boxName)) return;
 
     final box = Hive.box<Transaction>(_boxName);
     
@@ -110,7 +112,7 @@ class TransactionsNotifier extends Notifier<List<Transaction>> {
   }
 
   Future<bool> deleteTransaction(String id) async {
-
+    if (!Hive.isBoxOpen(_boxName)) return false;
     final box = Hive.box<Transaction>(_boxName);
     
     final transaction = box.get(id);
@@ -151,6 +153,7 @@ class TransactionsNotifier extends Notifier<List<Transaction>> {
   }
 
   Future<void> updateTransaction(Transaction oldTx, Transaction newTx) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<Transaction>(_boxName);
 
     // 1. Revert old transaction balance impact

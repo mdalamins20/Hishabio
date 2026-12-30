@@ -50,3 +50,13 @@
 # General Firebase if used
 -keep class com.google.firebase.** { *; }
 -dontwarn com.google.firebase.**
+
+# Flutter Quill Native Bridge (Pigeon MethodChannel classes - prevents Note editor crashes in release!)
+-keep class dev.flutterquill.** { *; }
+-dontwarn dev.flutterquill.**
+
+# Mobile Scanner & ML Kit Barcode Scanning
+-keep class dev.steenbakker.mobile_scanner.** { *; }
+-dontwarn dev.steenbakker.mobile_scanner.**
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**

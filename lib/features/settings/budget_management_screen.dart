@@ -549,10 +549,17 @@ class _BudgetManagementScreenState extends ConsumerState<BudgetManagementScreen>
               ElevatedButton(
                 onPressed: () {
                   if (amountController.text.isNotEmpty) {
+                    final limit = double.tryParse(amountController.text.replaceAll(',', '').trim());
+                    if (limit == null || limit <= 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Please enter a valid positive budget limit')),
+                      );
+                      return;
+                    }
                     final budget = BudgetModel(
                       id: existingBudget?.id ?? const Uuid().v4(),
                       categoryId: selectedCategoryId,
-                      limitAmount: double.parse(amountController.text.replaceAll(',', '')),
+                      limitAmount: limit,
                       month: selectedMonth.month,
                       year: selectedMonth.year,
                     );

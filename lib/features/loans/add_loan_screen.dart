@@ -326,7 +326,7 @@ class _AddLoanScreenState extends ConsumerState<AddLoanScreen> {
                   firstDate: DateTime.now(),
                   lastDate: DateTime.now().add(const Duration(days: 3650)),
                 );
-                if (date != null) {
+                if (date != null && mounted) {
                   setState(() => _selectedDate = date);
                 }
               },

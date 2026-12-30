@@ -17,11 +17,11 @@ class _DiagnosticLogsScreenState extends State<DiagnosticLogsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadLogs();
+    _loadLogs(showLoading: false);
   }
 
-  Future<void> _loadLogs() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadLogs({bool showLoading = true}) async {
+    if (showLoading && mounted) setState(() => _isLoading = true);
     final logs = await AppLogger.getRecentLogs();
     if (mounted) {
       setState(() {
@@ -66,6 +66,7 @@ class _DiagnosticLogsScreenState extends State<DiagnosticLogsScreen> {
 
     if (confirmed == true) {
       await AppLogger.clearLogs();
+      if (!mounted) return;
       await _loadLogs();
     }
   }

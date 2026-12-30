@@ -90,6 +90,7 @@ class AccountsNotifier extends Notifier<List<Account>> {
   }
 
   Future<void> _preseedOrSyncFromTransactions() async {
+    if (ref.read(profileManagerProvider).activeProfile?.isReadOnlyViewer ?? false) return;
     if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box(_boxName);
     if (box.isNotEmpty) return;

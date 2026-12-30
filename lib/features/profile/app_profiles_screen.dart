@@ -78,6 +78,7 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
                   final appDir = await getApplicationDocumentsDirectory();
                   final fileName = 'profile_${const Uuid().v4()}.jpg';
                   final savedImage = await File(pickedFile.path).copy('${appDir.path}/$fileName');
+                  if (!context.mounted) return;
                   setState(() {
                     selectedImagePath = savedImage.path;
                   });
@@ -333,6 +334,12 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
   }
 
   void _showDeleteConfirmation(BuildContext context, ProfileInfo profile) {
+    if (ref.read(profileManagerProvider).profiles.length <= 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('At least one profile is required.')),
+      );
+      return;
+    }
     final isSharedOwner = profile.isSharedOwner;
     final isSharedMember = profile.isShared && !isSharedOwner;
     showDialog(
@@ -610,11 +617,13 @@ class _AppProfilesScreenState extends ConsumerState<AppProfilesScreen> {
                   onTap: () => _showAddEditProfileSheet(context, profileToEdit: profile),
                   child: Icon(Icons.edit_outlined, size: 18, color: theme.colorScheme.onSurfaceVariant),
                 ),
-                const SizedBox(width: 12),
-                GestureDetector(
-                  onTap: () => _showDeleteConfirmation(context, profile),
-                  child: Icon(Icons.delete_outline, size: 18, color: theme.colorScheme.error),
-                ),
+                if (ref.read(profileManagerProvider).profiles.length > 1) ...[
+                  const SizedBox(width: 12),
+                  GestureDetector(
+                    onTap: () => _showDeleteConfirmation(context, profile),
+                    child: Icon(Icons.delete_outline, size: 18, color: theme.colorScheme.error),
+                  ),
+                ],
               ],
             )
           ],

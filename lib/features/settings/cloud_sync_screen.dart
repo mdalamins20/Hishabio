@@ -19,7 +19,7 @@ class CloudSyncScreen extends ConsumerStatefulWidget {
 }
 
 class _CloudSyncScreenState extends ConsumerState<CloudSyncScreen> {
-  bool _isLoading = false;
+  bool _isLoading = true;
   GoogleSignInAccount? _account;
   bool _agreedToTerms = false;
 
@@ -33,39 +33,38 @@ class _CloudSyncScreenState extends ConsumerState<CloudSyncScreen> {
     final profileState = ref.read(profileManagerProvider);
     final activeProfile = profileState.activeProfile;
     
-    // Unconditionally update with Google's details
-    if (activeProfile != null) {
-      String? imagePath = activeProfile.imagePath;
-      if (account.photoUrl != null) {
-        try {
-          final response = await http.get(Uri.parse(account.photoUrl!));
-          if (response.statusCode == 200) {
-            final directory = await getApplicationDocumentsDirectory();
-            imagePath = '${directory.path}/profile_${DateTime.now().millisecondsSinceEpoch}.jpg';
-            final file = File(imagePath);
-            await file.writeAsBytes(response.bodyBytes);
-          }
-        } catch (e) {
-          debugPrint('Failed to download Google profile picture: $e');
+    // Only update photo if personal profile doesn't have one yet; never overwrite custom/shared profile names!
+    if (activeProfile != null && !activeProfile.isShared && activeProfile.imagePath == null && account.photoUrl != null) {
+      String? imagePath;
+      try {
+        final response = await http.get(Uri.parse(account.photoUrl!));
+        if (response.statusCode == 200) {
+          final directory = await getApplicationDocumentsDirectory();
+          imagePath = '${directory.path}/profile_${DateTime.now().millisecondsSinceEpoch}.jpg';
+          final file = File(imagePath);
+          await file.writeAsBytes(response.bodyBytes);
         }
+      } catch (e) {
+        debugPrint('Failed to download Google profile picture: $e');
       }
-      
-      await ref.read(profileManagerProvider.notifier).editProfile(
-        activeProfile.id,
-        account.displayName ?? activeProfile.name,
-        iconCodePoint: activeProfile.iconCodePoint,
-        imagePath: imagePath,
-      );
+      if (imagePath != null) {
+        await ref.read(profileManagerProvider.notifier).editProfile(
+          activeProfile.id,
+          activeProfile.name,
+          iconCodePoint: activeProfile.iconCodePoint,
+          imagePath: imagePath,
+        );
+      }
     }
   }
 
   Future<void> _checkCurrentUser() async {
-    setState(() => _isLoading = true);
     final service = ref.read(googleDriveServiceProvider);
     final account = await service.currentUser;
     if (account != null) {
       await _updateProfilePictureIfNeeded(account);
     }
+    if (!mounted) return;
     setState(() {
       _account = account;
       _isLoading = false;
@@ -86,6 +85,7 @@ class _CloudSyncScreenState extends ConsumerState<CloudSyncScreen> {
         ),
       );
     }
+    if (!mounted) return;
     setState(() {
       _account = account;
       _isLoading = false;
@@ -96,6 +96,7 @@ class _CloudSyncScreenState extends ConsumerState<CloudSyncScreen> {
     setState(() => _isLoading = true);
     final service = ref.read(googleDriveServiceProvider);
     await service.signOut();
+    if (!mounted) return;
     setState(() {
       _account = null;
       _isLoading = false;
@@ -106,25 +107,23 @@ class _CloudSyncScreenState extends ConsumerState<CloudSyncScreen> {
     setState(() => _isLoading = true);
     final service = ref.read(googleDriveServiceProvider);
     final success = await service.backupData(forceFullSync: true);
+    if (!mounted) return;
     setState(() => _isLoading = false);
     
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(success ? 'Backup successful!' : 'Backup failed.'),
-          backgroundColor: success ? Colors.green : Colors.red,
-        ),
-      );
-    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(success ? 'Backup successful!' : 'Backup failed.'),
+        backgroundColor: success ? Colors.green : Colors.red,
+      ),
+    );
   }
 
   Future<void> _restoreData() async {
     setState(() => _isLoading = true);
     final service = ref.read(googleDriveServiceProvider);
     final data = await service.downloadBackup();
-    setState(() => _isLoading = false);
-    
     if (!mounted) return;
+    setState(() => _isLoading = false);
 
     if (data == null) {
       ScaffoldMessenger.of(context).showSnackBar(

@@ -110,6 +110,7 @@ class SplitBillNotifier extends Notifier<SplitBillState> {
   }
 
   void _save() {
+    if (!Hive.isBoxOpen(_boxName)) return;
     _box.put(membersKey, state.members.map((m) => m.toMap()).toList());
     _box.put(expensesKey, state.expenses.map((e) => e.toMap()).toList());
   }
@@ -121,7 +122,10 @@ class GroupMember {
   GroupMember({required this.name, required this.deposit});
 
   Map<String, dynamic> toMap() => {'name': name, 'deposit': deposit};
-  factory GroupMember.fromMap(Map<String, dynamic> map) => GroupMember(name: map['name'], deposit: (map['deposit'] as num).toDouble());
+  factory GroupMember.fromMap(Map<String, dynamic> map) => GroupMember(
+        name: map['name']?.toString() ?? 'Member',
+        deposit: (map['deposit'] as num?)?.toDouble() ?? 0.0,
+      );
 }
 
 class TripExpense {
@@ -132,8 +136,8 @@ class TripExpense {
 
   Map<String, dynamic> toMap() => {'title': title, 'amount': amount, 'date': date.toIso8601String()};
   factory TripExpense.fromMap(Map<String, dynamic> map) => TripExpense(
-    title: map['title'],
-    amount: (map['amount'] as num).toDouble(),
-    date: DateTime.parse(map['date']),
-  );
+        title: map['title']?.toString() ?? 'Expense',
+        amount: (map['amount'] as num?)?.toDouble() ?? 0.0,
+        date: map['date'] != null ? (DateTime.tryParse(map['date'].toString()) ?? DateTime.now()) : DateTime.now(),
+      );
 }

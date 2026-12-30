@@ -5,6 +5,7 @@ import 'package:flutter_quill/flutter_quill.dart' as quill;
 import 'package:intl/intl.dart';
 import '../../models/note_model.dart';
 import '../../providers/notes_provider.dart';
+import '../../providers/profile_manager.dart';
 import 'add_note_screen.dart';
 
 class NotebookScreen extends ConsumerWidget {
@@ -13,6 +14,7 @@ class NotebookScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notes = ref.watch(notesProvider);
+    final isReadOnlyViewer = ref.watch(profileManagerProvider).activeProfile?.isReadOnlyViewer ?? false;
 
     return Scaffold(
       appBar: AppBar(
@@ -21,27 +23,28 @@ class NotebookScreen extends ConsumerWidget {
         centerTitle: true,
         title: Text('NOTEBOOK', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5))),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8.0),
-            child: IconButton(
-              icon: const Icon(Icons.add, size: 28),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const AddNoteScreen()),
-                );
-              },
+          if (!isReadOnlyViewer)
+            Padding(
+              padding: const EdgeInsets.only(right: 8.0),
+              child: IconButton(
+                icon: const Icon(Icons.add, size: 28),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const AddNoteScreen()),
+                  );
+                },
+              ),
             ),
-          ),
         ],
       ),
       body: notes.isEmpty
-          ? _buildEmptyState(context)
-          : _buildNotesGrid(context, notes, ref),
+          ? _buildEmptyState(context, isReadOnlyViewer)
+          : _buildNotesGrid(context, notes, ref, isReadOnlyViewer),
     );
   }
 
-  Widget _buildEmptyState(BuildContext context) {
+  Widget _buildEmptyState(BuildContext context, bool isReadOnlyViewer) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -54,7 +57,7 @@ class NotebookScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Tap + at the top right to create a note',
+            isReadOnlyViewer ? 'View-only shared profile' : 'Tap + at the top right to create a note',
             style: TextStyle(fontSize: 14, color: Colors.grey.shade500),
           ),
         ],
@@ -62,7 +65,7 @@ class NotebookScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildNotesGrid(BuildContext context, List<NoteModel> notes, WidgetRef ref) {
+  Widget _buildNotesGrid(BuildContext context, List<NoteModel> notes, WidgetRef ref, bool isReadOnlyViewer) {
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -74,7 +77,7 @@ class NotebookScreen extends ConsumerWidget {
       itemCount: notes.length,
       itemBuilder: (context, index) {
         final note = notes[index];
-        return _NoteCard(note: note, ref: ref);
+        return _NoteCard(note: note, ref: ref, isReadOnlyViewer: isReadOnlyViewer);
       },
     );
   }
@@ -83,19 +86,23 @@ class NotebookScreen extends ConsumerWidget {
 class _NoteCard extends StatelessWidget {
   final NoteModel note;
   final WidgetRef ref;
+  final bool isReadOnlyViewer;
 
-  const _NoteCard({required this.note, required this.ref});
+  const _NoteCard({required this.note, required this.ref, required this.isReadOnlyViewer});
 
   Color _hexToColor(BuildContext context, String hexString) {
-    if (hexString.toUpperCase() == '#FFFFFF') {
-      return Theme.of(context).brightness == Brightness.dark 
-          ? const Color(0xFF1E293B) // Dark card color
-          : Colors.white;
+    final fallback = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF1E293B)
+        : Colors.white;
+    final trimmed = hexString.trim();
+    if (trimmed.isEmpty || trimmed.toUpperCase() == '#FFFFFF') {
+      return fallback;
     }
     final buffer = StringBuffer();
-    if (hexString.length == 6 || hexString.length == 7) buffer.write('ff');
-    buffer.write(hexString.replaceFirst('#', ''));
-    return Color(int.parse(buffer.toString(), radix: 16));
+    if (trimmed.length == 6 || trimmed.length == 7) buffer.write('ff');
+    buffer.write(trimmed.replaceFirst('#', ''));
+    final parsed = int.tryParse(buffer.toString(), radix: 16);
+    return parsed != null ? Color(parsed) : fallback;
   }
 
   @override
@@ -111,7 +118,7 @@ class _NoteCard extends StatelessWidget {
           MaterialPageRoute(builder: (context) => AddNoteScreen(existingNote: note)),
         );
       },
-      onLongPress: () => _showDeleteDialog(context),
+      onLongPress: isReadOnlyViewer ? null : () => _showDeleteDialog(context),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(

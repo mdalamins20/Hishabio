@@ -643,39 +643,146 @@ class SharedProfileService {
   }
 
   /// Rotates the AES-256 key and `joinTokenHash`, invalidating all old Share Codes & QR Codes immediately.
+  /// Atomically re-encrypts the payload with the new key BEFORE updating local profile state so keys never desync!
   Future<ProfileInfo?> rotateShareKey(ProfileInfo profile) async {
     lastError = null;
-    if (!profile.isSharedOwner || profile.sharedFileId == null) return null;
+    if (!profile.isSharedOwner || profile.sharedFileId == null) {
+      lastError = 'Only the profile owner can rotate the security key.';
+      return null;
+    }
     final user = await _ensureAuthenticatedUser();
     if (user == null) return null;
 
-    final newKey = generateEncryptionKey();
-    final newHash = SharedMergeEngine.computeJoinTokenHash(newKey);
-    final updated = profile.copyWith(sharedEncryptionKey: newKey);
-    await _ref.read(profileManagerProvider.notifier).updateProfile(updated);
-
     try {
-      await _firestore.collection(_profilesCollection).doc(profile.sharedFileId).update({
-        'joinTokenHash': newHash,
-      });
+      final activeProfile = await _ensureOwnerFirestoreDocExists(profile);
+      if (activeProfile == null || activeProfile.sharedFileId == null) return null;
 
-      // Re-encrypt and push current payload with the brand-new AES-256 key
-      final result = await syncSharedProfile(updated, forcePush: true);
-      if (!result.success) return null;
+      await HiveHelper.openProfileBoxes(activeProfile.id);
+      final shareId = activeProfile.sharedFileId!;
+      final oldKey = activeProfile.sharedEncryptionKey;
+      final newKey = generateEncryptionKey();
+      final newHash = SharedMergeEngine.computeJoinTokenHash(newKey);
 
-      // Update any pending invites for this shareId with the new key
-      final pending = await _firestore
-          .collection(_invitesCollection)
-          .where('shareId', isEqualTo: profile.sharedFileId)
-          .where('ownerUid', isEqualTo: user.uid)
-          .get();
-      for (final d in pending.docs) {
-        await d.reference.update({'encryptionKey': newKey});
+      final authorEmail = (user.email ?? '').trim().toLowerCase();
+      final authorName = (user.displayName?.trim().isNotEmpty == true)
+          ? user.displayName!.trim()
+          : authorEmail.split('@').first;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+
+      final localMeta = SharedSyncMetadata.load(activeProfile.id);
+      final localCollections = _readAllLocalCollections(activeProfile.id);
+      SharedMergeEngine.stampLocalChanges(
+        localCollections: localCollections,
+        meta: localMeta,
+        authorName: authorName,
+        authorEmail: authorEmail,
+        nowMs: nowMs,
+      );
+
+      final docRef = _firestore.collection(_profilesCollection).doc(shareId);
+      final doc = await docRef.get();
+      if (!doc.exists || doc.data() == null) {
+        lastError = 'Shared profile document not found in cloud.';
+        return null;
       }
 
-      return _ref.read(profileManagerProvider).profiles.firstWhere((p) => p.id == profile.id, orElse: () => updated);
-    } catch (e) {
-      lastError = _friendlyError(e, fallback: 'Could not rotate security key');
+      final data = doc.data()!;
+      final remoteRev = (data['revision'] as num?)?.toInt() ?? 1;
+      Map<String, Map<String, Map<String, dynamic>>> mergedCollections = localCollections;
+      SharedSyncMetadata mergedMeta = localMeta;
+
+      // Best-effort merge with remote using OLD key; if old key was already desynced, Owner's local data heals it!
+      if (oldKey != null && oldKey.isNotEmpty) {
+        try {
+          final remoteInner = SharedMergeEngine.decryptCompressedPayload(
+            encryptedPayload: data['encryptedPayload']?.toString() ?? '',
+            ivBase64: data['iv']?.toString() ?? '',
+            base64Key: oldKey,
+            compression: data['compression']?.toString() ?? 'gzip',
+          );
+          final remoteCollections = _extractCollectionsFromInner(remoteInner);
+          final remoteMeta = SharedSyncMetadata.fromJson(
+            (remoteInner['meta'] is Map) ? Map<String, dynamic>.from(remoteInner['meta'] as Map) : const {},
+          );
+          final merged = SharedMergeEngine.merge(
+            localCollections: localCollections,
+            localMeta: localMeta,
+            remoteCollections: remoteCollections,
+            remoteMeta: remoteMeta,
+            role: 'owner',
+            authorName: authorName,
+            authorEmail: authorEmail,
+            fallbackRemoteAuthor: data['updatedByName']?.toString() ?? authorName,
+            nowMs: nowMs,
+          );
+          mergedCollections = merged.collections;
+          mergedMeta = merged.meta;
+        } catch (decryptErr) {
+          AppLogger.logWarning('rotateShareKey: Old remote payload could not be decrypted; healing with owner local data ($decryptErr)');
+        }
+      }
+
+      final innerPayload = _buildInnerPayload(
+        profileName: activeProfile.name,
+        ownerName: activeProfile.ownerName ?? authorName,
+        ownerEmail: activeProfile.ownerEmail ?? authorEmail,
+        collections: mergedCollections,
+        meta: mergedMeta,
+      );
+      final packed = SharedMergeEngine.encryptCompressedPayload(
+        innerPayload: innerPayload,
+        base64Key: newKey,
+      );
+
+      final nextRev = remoteRev + 1;
+      await docRef.update({
+        'joinTokenHash': newHash,
+        'encryptedPayload': packed.encryptedPayload,
+        'iv': packed.iv,
+        'compression': packed.compression,
+        'revision': nextRev,
+        'updatedAt': nowMs,
+        'updatedByName': authorName,
+        'updatedByUid': user.uid,
+        'profileName': activeProfile.name,
+      });
+
+      // Update all pending/existing invites for this shareId with the new key
+      try {
+        final pending = await _firestore
+            .collection(_invitesCollection)
+            .where('shareId', isEqualTo: shareId)
+            .where('ownerUid', isEqualTo: user.uid)
+            .get();
+        for (final d in pending.docs) {
+          await d.reference.update({'encryptionKey': newKey, 'status': 'pending'});
+        }
+      } catch (invErr) {
+        AppLogger.logWarning('rotateShareKey: Could not update some pending invites: $invErr');
+      }
+
+      // Persist locally ONLY AFTER Firestore update succeeds!
+      isApplyingRemoteSync = true;
+      try {
+        await _writeAllLocalCollections(activeProfile.id, mergedCollections);
+      } finally {
+        isApplyingRemoteSync = false;
+      }
+      SharedMergeEngine.updateSnapshotsAndBalances(mergedCollections, mergedMeta);
+      await mergedMeta.save(activeProfile.id);
+
+      final updated = activeProfile.copyWith(
+        sharedEncryptionKey: newKey,
+        lastSharedSyncAt: DateTime.now().toIso8601String(),
+        lastRemoteModifiedTime: nextRev.toString(),
+      );
+      await _ref.read(profileManagerProvider.notifier).updateProfile(updated);
+      _invalidateAllDataProviders();
+      return updated;
+    } catch (e, stack) {
+      debugPrint('SharedProfileService.rotateShareKey error: $e\n$stack');
+      AppLogger.logCrash(e, stack, context: 'SharedProfileService.rotateShareKey');
+      lastError = _friendlyError(e, fallback: 'Could not rotate security key', isOwnerAction: true);
       return null;
     }
   }
@@ -1081,34 +1188,53 @@ class SharedProfileService {
           );
         }
 
-        final remoteInner = SharedMergeEngine.decryptCompressedPayload(
-          encryptedPayload: data['encryptedPayload']?.toString() ?? '',
-          ivBase64: data['iv']?.toString() ?? '',
-          base64Key: key,
-          compression: data['compression']?.toString() ?? 'gzip',
-        );
+        Map<String, dynamic> remoteInner;
+        bool ownerHealedKeyMismatch = false;
+        try {
+          remoteInner = SharedMergeEngine.decryptCompressedPayload(
+            encryptedPayload: data['encryptedPayload']?.toString() ?? '',
+            ivBase64: data['iv']?.toString() ?? '',
+            base64Key: key,
+            compression: data['compression']?.toString() ?? 'gzip',
+          );
+        } catch (decryptErr) {
+          if (currentRole == 'owner') {
+            // Self-heal any previously desynchronized key by re-encrypting owner's authoritative local data
+            AppLogger.logWarning('syncSharedProfile: Owner key mismatch detected; self-healing cloud payload ($decryptErr)');
+            ownerHealedKeyMismatch = true;
+            remoteInner = {
+              'schemaVersion': 1,
+              'collections': const <String, dynamic>{},
+              'meta': const <String, dynamic>{},
+            };
+          } else {
+            rethrow;
+          }
+        }
         final remoteCollections = _extractCollectionsFromInner(remoteInner);
         final remoteMeta = SharedSyncMetadata.fromJson(
           (remoteInner['meta'] is Map) ? Map<String, dynamic>.from(remoteInner['meta'] as Map) : const {},
         );
 
-        final merged = SharedMergeEngine.merge(
-          localCollections: localCollections,
-          localMeta: localMeta,
-          remoteCollections: remoteCollections,
-          remoteMeta: remoteMeta,
-          role: currentRole,
-          authorName: authorName,
-          authorEmail: authorEmail,
-          fallbackRemoteAuthor: data['updatedByName']?.toString() ?? profile.ownerName ?? 'Member',
-          nowMs: nowMs,
-        );
+        final merged = ownerHealedKeyMismatch
+            ? (collections: localCollections, meta: localMeta)
+            : SharedMergeEngine.merge(
+                localCollections: localCollections,
+                localMeta: localMeta,
+                remoteCollections: remoteCollections,
+                remoteMeta: remoteMeta,
+                role: currentRole,
+                authorName: authorName,
+                authorEmail: authorEmail,
+                fallbackRemoteAuthor: data['updatedByName']?.toString() ?? profile.ownerName ?? 'Member',
+                nowMs: nowMs,
+              );
         mergedCollections = merged.collections;
         mergedMeta = merged.meta;
         finalRevision = remoteRev;
 
         final canPush = pushLocalChanges && currentRole != 'viewer';
-        if (canPush && (localHasChanges || forcePush)) {
+        if (canPush && (localHasChanges || forcePush || ownerHealedKeyMismatch)) {
           final mergedInner = _buildInnerPayload(
             profileName: profile.name,
             ownerName: profile.ownerName ?? authorName,
@@ -1138,8 +1264,21 @@ class SharedProfileService {
                 'updatedByName': authorName,
                 'updatedByUid': user.uid,
                 if (currentRole == 'owner') 'profileName': profile.name,
+                if (ownerHealedKeyMismatch) 'joinTokenHash': SharedMergeEngine.computeJoinTokenHash(key),
               });
             });
+            if (ownerHealedKeyMismatch) {
+              try {
+                final invs = await _firestore
+                    .collection(_invitesCollection)
+                    .where('shareId', isEqualTo: shareId)
+                    .where('ownerUid', isEqualTo: user.uid)
+                    .get();
+                for (final d in invs.docs) {
+                  await d.reference.update({'encryptionKey': key});
+                }
+              } catch (_) {}
+            }
             finalRevision = nextRev;
             pushed = true;
           } catch (e) {

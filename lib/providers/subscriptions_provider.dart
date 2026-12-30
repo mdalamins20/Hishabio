@@ -23,14 +23,18 @@ class SubscriptionNotifier extends Notifier<List<Subscription>> {
 
   @override
   List<Subscription> build() {
-    ref.watch(profileManagerProvider);
-    
+    final profileState = ref.watch(profileManagerProvider);
+    if (!Hive.isBoxOpen(_boxName)) return [];
     final subscriptions = Hive.box<Subscription>(_boxName).values.toList();
-    Future.microtask(() => _processAutomaticRenewals(subscriptions));
+    if (!(profileState.activeProfile?.isReadOnlyViewer ?? false)) {
+      Future.microtask(() => _processAutomaticRenewals(subscriptions));
+    }
     return subscriptions;
   }
 
   Future<void> _processAutomaticRenewals(List<Subscription> subs) async {
+    if (ref.read(profileManagerProvider).activeProfile?.isReadOnlyViewer ?? false) return;
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<Subscription>(_boxName);
     bool hasChanges = false;
     
@@ -102,6 +106,7 @@ class SubscriptionNotifier extends Notifier<List<Subscription>> {
   }
 
   Future<void> addSubscription(Subscription subscription) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<Subscription>(_boxName);
     
     // Local first
@@ -112,6 +117,7 @@ class SubscriptionNotifier extends Notifier<List<Subscription>> {
   }
 
   Future<void> deleteSubscription(String id) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<Subscription>(_boxName);
     
     // Local first
@@ -120,6 +126,7 @@ class SubscriptionNotifier extends Notifier<List<Subscription>> {
   }
 
   Future<void> toggleStatus(String id) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<Subscription>(_boxName);
     final sub = box.get(id);
     if (sub != null) {

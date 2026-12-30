@@ -299,9 +299,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                               );
                             }).toList(),
                             onChanged: (val) {
+                              if (val == null) return;
+                              final matched = accounts.where((a) => a.id == val).firstOrNull;
                               setState(() {
                                 _selectedAccountId = val;
-                                _selectedAccountName = accounts.firstWhere((a) => a.id == val).name;
+                                _selectedAccountName = matched?.name ?? _selectedAccountName;
                               });
                             },
                           ),
@@ -386,7 +388,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                             firstDate: DateTime(2000),
                             lastDate: DateTime(2100),
                           );
-                          if (date != null) {
+                          if (date != null && mounted) {
                             setState(() {
                               final now = DateTime.now();
                               _selectedDate = DateTime(date.year, date.month, date.day, now.hour, now.minute, now.second);

@@ -39,13 +39,14 @@ class _SplitBillScreenState extends ConsumerState<SplitBillScreen>
   void _syncProfileName() {
     if (_isProfileNameSynced) return;
     final profile = ref.read(profileManagerProvider).activeProfile;
+    if (profile == null || profile.isReadOnlyViewer) return;
     final splitData = ref.read(splitBillProvider);
 
-    if (profile?.name != null &&
-        profile!.name.isNotEmpty &&
+    if (profile.name.isNotEmpty &&
         splitData.members.isNotEmpty &&
         splitData.members[0].name == 'You') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
         ref
             .read(splitBillProvider.notifier)
             .updateMember(0, name: profile.name);

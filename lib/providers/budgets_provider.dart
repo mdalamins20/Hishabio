@@ -14,11 +14,13 @@ class BudgetsNotifier extends Notifier<List<BudgetModel>> {
   @override
   List<BudgetModel> build() {
     ref.watch(profileManagerProvider);
+    if (!Hive.isBoxOpen(_boxName)) return [];
     final box = Hive.box<BudgetModel>(_boxName);
     return box.values.toList();
   }
 
   Future<void> setBudget(BudgetModel budget) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<BudgetModel>(_boxName);
     
     // Local first
@@ -27,6 +29,7 @@ class BudgetsNotifier extends Notifier<List<BudgetModel>> {
   }
 
   Future<void> deleteBudget(String id) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<BudgetModel>(_boxName);
     
     // Local first

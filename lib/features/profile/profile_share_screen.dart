@@ -51,7 +51,6 @@ class _ProfileShareScreenState extends ConsumerState<ProfileShareScreen> {
   }
 
   Future<void> _initStateAsync() async {
-    setState(() => _isCheckingAuth = true);
     final service = ref.read(sharedProfileServiceProvider);
     final account = await service.currentUser;
     if (!mounted) return;
@@ -173,13 +172,15 @@ class _ProfileShareScreenState extends ConsumerState<ProfileShareScreen> {
     if (confirm != true) return;
 
     setState(() => _isBusy = true);
-    final updated = await ref.read(sharedProfileServiceProvider).rotateShareKey(profile);
+    final service = ref.read(sharedProfileServiceProvider);
+    final updated = await service.rotateShareKey(profile);
     if (!mounted) return;
     setState(() => _isBusy = false);
     if (updated != null) {
       _showSnack('New Share Code & QR generated!');
+      await _loadMembers(updated);
     } else {
-      _showSnack('Could not rotate security key.', isError: true);
+      _showSnack(service.lastError ?? 'Could not rotate security key.', isError: true);
     }
   }
 
@@ -190,7 +191,7 @@ class _ProfileShareScreenState extends ConsumerState<ProfileShareScreen> {
     setState(() => _isBusy = false);
     _showSnack(result.message, isError: !result.success);
     if (result.success) {
-      await _loadMembers(profile);
+      await _loadMembers(_currentProfile() ?? profile);
     }
   }
 
@@ -219,7 +220,8 @@ class _ProfileShareScreenState extends ConsumerState<ProfileShareScreen> {
     if (confirmed != true) return;
 
     setState(() => _isBusy = true);
-    final ok = await ref.read(sharedProfileServiceProvider).stopSharingOrLeave(
+    final service = ref.read(sharedProfileServiceProvider);
+    final ok = await service.stopSharingOrLeave(
           profile,
           deleteLocalProfile: !isOwner,
         );
@@ -229,7 +231,7 @@ class _ProfileShareScreenState extends ConsumerState<ProfileShareScreen> {
       _showSnack(isOwner ? 'Profile sharing stopped.' : 'Left shared profile.');
       if (!isOwner) Navigator.maybePop(context);
     } else {
-      _showSnack('Could not complete action.', isError: true);
+      _showSnack(service.lastError ?? 'Could not complete action.', isError: true);
     }
   }
 
@@ -878,20 +880,34 @@ class _ProfileShareScreenState extends ConsumerState<ProfileShareScreen> {
                     ),
                     if (profile.isSharedOwner && member.role != 'owner')
                       PopupMenuButton<String>(
+                        enabled: !_isBusy,
                         onSelected: (action) async {
+                          if (_isBusy) return;
+                          setState(() => _isBusy = true);
                           final service = ref.read(sharedProfileServiceProvider);
+                          bool ok = false;
                           if (action == 'editor' || action == 'viewer') {
-                            final ok = await service.updateMemberRole(profile, member.permissionId, action);
+                            ok = await service.updateMemberRole(profile, member.permissionId, action);
+                            if (!mounted) return;
+                            setState(() => _isBusy = false);
                             if (ok) {
                               _showSnack('Updated ${member.displayName} to ${action == 'viewer' ? 'View Only' : 'Editor'}');
-                              await _loadMembers(profile);
+                              await _loadMembers(_currentProfile() ?? profile);
+                            } else {
+                              _showSnack(service.lastError ?? 'Could not update role.', isError: true);
                             }
                           } else if (action == 'remove') {
-                            final ok = await service.removeMember(profile, member.permissionId);
+                            ok = await service.removeMember(profile, member.permissionId);
+                            if (!mounted) return;
+                            setState(() => _isBusy = false);
                             if (ok) {
                               _showSnack('Removed ${member.displayName}');
-                              await _loadMembers(profile);
+                              await _loadMembers(_currentProfile() ?? profile);
+                            } else {
+                              _showSnack(service.lastError ?? 'Could not remove member.', isError: true);
                             }
+                          } else {
+                            if (mounted) setState(() => _isBusy = false);
                           }
                         },
                         itemBuilder: (_) => [
@@ -943,7 +959,7 @@ class _ProfileShareScreenState extends ConsumerState<ProfileShareScreen> {
       final isSelected = selected == value;
       return Expanded(
         child: GestureDetector(
-          onTap: () => onChanged(value),
+          onTap: _isBusy ? null : () => onChanged(value),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),

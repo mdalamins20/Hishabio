@@ -21,6 +21,7 @@ class _BalanceTransferScreenState extends ConsumerState<BalanceTransferScreen> {
   final _noteController = TextEditingController();
   String? _fromAccount;
   String? _toAccount;
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -30,6 +31,7 @@ class _BalanceTransferScreenState extends ConsumerState<BalanceTransferScreen> {
   }
 
   void _submitTransfer() async {
+    if (_isSubmitting) return;
     if (_fromAccount == null || _toAccount == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select both wallets')),
@@ -44,7 +46,7 @@ class _BalanceTransferScreenState extends ConsumerState<BalanceTransferScreen> {
       return;
     }
 
-    final amount = double.tryParse(_amountController.text);
+    final amount = double.tryParse(_amountController.text.replaceAll(',', '').trim());
     if (amount == null || amount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please enter a valid amount')),
@@ -53,7 +55,13 @@ class _BalanceTransferScreenState extends ConsumerState<BalanceTransferScreen> {
     }
 
     final accounts = ref.read(accountsProvider);
-    final fromAcc = accounts.firstWhere((a) => a.name == _fromAccount);
+    final fromAcc = accounts.where((a) => a.name == _fromAccount).firstOrNull;
+    if (fromAcc == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Selected source wallet is no longer available')),
+      );
+      return;
+    }
     
     if (fromAcc.balance < amount) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -62,40 +70,45 @@ class _BalanceTransferScreenState extends ConsumerState<BalanceTransferScreen> {
       return;
     }
 
-    final note = _noteController.text.trim();
-    final date = DateTime.now();
-    final groupId = const Uuid().v4();
+    setState(() => _isSubmitting = true);
+    try {
+      final note = _noteController.text.trim();
+      final date = DateTime.now();
+      final groupId = const Uuid().v4();
 
-    final expenseTx = Transaction(
-      id: groupId,
-      title: 'Transfer to $_toAccount',
-      amount: amount,
-      date: date,
-      category: 'Transfer',
-      type: TransactionType.expense,
-      note: note.isEmpty ? 'Balance transfer' : note,
-      account: _fromAccount!,
-    );
-
-    final incomeTx = Transaction(
-      id: const Uuid().v4(),
-      title: 'Transfer from $_fromAccount',
-      amount: amount,
-      date: date,
-      category: 'Transfer',
-      type: TransactionType.income,
-      note: note.isEmpty ? 'Balance transfer' : note,
-      account: _toAccount!,
-    );
-
-    await ref.read(transactionsProvider.notifier).addTransaction(expenseTx);
-    await ref.read(transactionsProvider.notifier).addTransaction(incomeTx);
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('transfer_success')), backgroundColor: Colors.green),
+      final expenseTx = Transaction(
+        id: groupId,
+        title: 'Transfer to $_toAccount',
+        amount: amount,
+        date: date,
+        category: 'Transfer',
+        type: TransactionType.expense,
+        note: note.isEmpty ? 'Balance transfer' : note,
+        account: _fromAccount!,
       );
-      Navigator.maybePop(context);
+
+      final incomeTx = Transaction(
+        id: const Uuid().v4(),
+        title: 'Transfer from $_fromAccount',
+        amount: amount,
+        date: date,
+        category: 'Transfer',
+        type: TransactionType.income,
+        note: note.isEmpty ? 'Balance transfer' : note,
+        account: _toAccount!,
+      );
+
+      await ref.read(transactionsProvider.notifier).addTransaction(expenseTx);
+      await ref.read(transactionsProvider.notifier).addTransaction(incomeTx);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr('transfer_success')), backgroundColor: Colors.green),
+        );
+        Navigator.maybePop(context);
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 

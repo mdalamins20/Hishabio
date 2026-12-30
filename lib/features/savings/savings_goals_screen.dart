@@ -287,7 +287,7 @@ class _SavingsGoalsScreenState extends ConsumerState<SavingsGoalsScreen> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) {
-          final rawAccounts = ref.watch(accountsProvider);
+          final rawAccounts = ref.read(accountsProvider);
           final seenIds = <String>{};
           final accounts = rawAccounts.where((a) => seenIds.add(a.id)).toList();
           final currencySymbol = ref.read(currencyProvider).symbol;
@@ -310,6 +310,7 @@ class _SavingsGoalsScreenState extends ConsumerState<SavingsGoalsScreen> {
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
+                  key: ValueKey('sav_acc_${selectedAccountId}_${accounts.length}'),
                   initialValue: selectedAccountId,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'From Wallet', prefixIcon: Icon(Icons.account_balance_wallet)),
@@ -331,8 +332,20 @@ class _SavingsGoalsScreenState extends ConsumerState<SavingsGoalsScreen> {
               ElevatedButton(
                 onPressed: () {
                   if (amountController.text.isNotEmpty && selectedAccountId != null) {
-                    final amount = double.parse(amountController.text.replaceAll(',', ''));
-                    final selectedAccount = accounts.firstWhere((a) => a.id == selectedAccountId);
+                    final amount = double.tryParse(amountController.text.replaceAll(',', '').trim());
+                    if (amount == null || amount <= 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Please enter a valid positive amount')),
+                      );
+                      return;
+                    }
+                    final selectedAccount = accounts.where((a) => a.id == selectedAccountId).firstOrNull;
+                    if (selectedAccount == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Selected wallet is no longer available')),
+                      );
+                      return;
+                    }
                     
                     // Deduct from account by adding expense transaction
                     final tx = model_tx.Transaction(
@@ -448,11 +461,18 @@ class _SavingsGoalsScreenState extends ConsumerState<SavingsGoalsScreen> {
               const SizedBox(height: 24),
               ElevatedButton(
                 onPressed: () {
-                  if (titleController.text.isNotEmpty && targetController.text.isNotEmpty) {
+                  if (titleController.text.trim().isNotEmpty && targetController.text.isNotEmpty) {
+                    final target = double.tryParse(targetController.text.replaceAll(',', '').trim());
+                    if (target == null || target <= 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Please enter a valid positive target amount')),
+                      );
+                      return;
+                    }
                     final goal = SavingsGoal(
                       id: const Uuid().v4(),
-                      title: titleController.text,
-                      targetAmount: double.parse(targetController.text.replaceAll(',', '')),
+                      title: titleController.text.trim(),
+                      targetAmount: target,
                       currentAmount: 0,
                       deadline: deadline,
                       colorHex: selectedColor,

@@ -45,7 +45,6 @@ class _JoinSharedProfileScreenState extends ConsumerState<JoinSharedProfileScree
   }
 
   Future<void> _initAsync() async {
-    setState(() => _isCheckingAuth = true);
     final service = ref.read(sharedProfileServiceProvider);
     final account = await service.currentUser;
     if (!mounted) return;
@@ -111,7 +110,7 @@ class _JoinSharedProfileScreenState extends ConsumerState<JoinSharedProfileScree
 
     if (invite.needsShareCodeKey) {
       extraCode = await _promptForShareCode(invite.profileName);
-      if (extraCode == null || extraCode.trim().isEmpty) return;
+      if (!mounted || extraCode == null || extraCode.trim().isEmpty) return;
     }
 
     setState(() => _isJoining = true);
@@ -168,6 +167,7 @@ class _JoinSharedProfileScreenState extends ConsumerState<JoinSharedProfileScree
 
   Future<void> _pasteClipboard() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
     final text = data?.text?.trim() ?? '';
     if (text.isNotEmpty) {
       setState(() => _codeController.text = text);
@@ -606,8 +606,10 @@ class _QrScannerPaneState extends State<_QrScannerPane> {
               backgroundColor: Colors.black.withValues(alpha: 0.6),
               foregroundColor: Colors.white,
               onPressed: () async {
-                await _controller.toggleTorch();
-                if (mounted) setState(() => _torchOn = !_torchOn);
+                try {
+                  await _controller.toggleTorch();
+                  if (mounted) setState(() => _torchOn = !_torchOn);
+                } catch (_) {}
               },
               child: Icon(_torchOn ? Icons.flash_on_rounded : Icons.flash_off_rounded),
             ),

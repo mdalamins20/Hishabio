@@ -34,6 +34,7 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
       );
 
       if (result != null && result.files.isNotEmpty) {
+        if (!mounted) return;
         setState(() => _isImporting = true);
         
         List<List<dynamic>> fields;
@@ -59,6 +60,10 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
         int importedCount = 0;
         final List<Transaction> batchTransactions = [];
         
+        // Auto-detect whether column 2 is Date or Type from the header row (supports both template orders!)
+        final header = fields.first.map((e) => e.toString().trim().toLowerCase()).toList();
+        final bool col2IsDate = header.length > 4 && (header[2].contains('date') || header[4].contains('type'));
+        
         for (var i = 1; i < fields.length; i++) {
           final row = fields[i];
           if (row.isEmpty || row.length < 5) continue; // skip invalid rows
@@ -68,9 +73,9 @@ class _ImportDataScreenState extends ConsumerState<ImportDataScreen> {
              final amountStr = row[1].toString().replaceAll(RegExp(r'[^0-9.]'), '');
              final amount = double.tryParse(amountStr) ?? 0.0;
              
-             final typeStr = row[2].toString().trim().toUpperCase();
+             final dateStr = (col2IsDate ? row[2] : row[4]).toString().trim();
              final categoryStr = row[3].toString().trim();
-             final dateStr = row[4].toString().trim();
+             final typeStr = (col2IsDate ? row[4] : row[2]).toString().trim().toUpperCase();
              final noteStr = row.length > 5 ? row[5].toString().trim() : '';
              final accountStr = row.length > 6 ? row[6].toString().trim() : 'Cash';
              

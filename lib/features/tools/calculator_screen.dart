@@ -28,6 +28,27 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         }
       } else if (text == '=') {
         _evaluateExpression();
+      } else if (text == '()') {
+        final openCount = '('.allMatches(_expression).length;
+        final closeCount = ')'.allMatches(_expression).length;
+        final lastChar = _expression.isNotEmpty ? _expression[_expression.length - 1] : '';
+        if (openCount > closeCount && lastChar.isNotEmpty && !_isOperator(lastChar) && lastChar != '(') {
+          _expression += ')';
+        } else {
+          if (lastChar.isNotEmpty && (RegExp(r'[0-9)]').hasMatch(lastChar))) {
+            _expression += '×(';
+          } else {
+            _expression += '(';
+          }
+        }
+      } else if (text == '+/-') {
+        if (_expression.isEmpty) {
+          _expression = '-';
+        } else if (_expression.startsWith('-')) {
+          _expression = _expression.substring(1);
+        } else {
+          _expression = '-$_expression';
+        }
       } else if (text == '.') {
         final lastOpIndex = _expression.lastIndexOf(RegExp(r'[+\-×÷%]'));
         final currentOperand = lastOpIndex == -1
@@ -259,7 +280,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                 width: size,
                 height: size,
                 child: ElevatedButton(
-                  onPressed: () => _onButtonPressed(label == '()' ? '(' : label),
+                  onPressed: () => _onButtonPressed(label),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: btnColor,
                     foregroundColor: contentColor,

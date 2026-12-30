@@ -15,7 +15,7 @@ class NotesNotifier extends Notifier<List<NoteModel>> {
   @override
   List<NoteModel> build() {
     ref.watch(profileManagerProvider);
-    
+    if (!Hive.isBoxOpen(_boxName)) return [];
     final box = Hive.box<NoteModel>(_boxName);
     return box.values.toList()..sort((a, b) {
       if (a.isPinned && !b.isPinned) return -1;
@@ -25,6 +25,7 @@ class NotesNotifier extends Notifier<List<NoteModel>> {
   }
 
   Future<void> addOrUpdateNote(NoteModel note) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<NoteModel>(_boxName);
 
     // Always update local for instant UI change
@@ -37,6 +38,7 @@ class NotesNotifier extends Notifier<List<NoteModel>> {
   }
 
   Future<void> deleteNote(NoteModel note) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<NoteModel>(_boxName);
 
     await box.delete(note.id);

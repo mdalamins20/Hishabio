@@ -220,7 +220,7 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
         await Share.shareXFiles(
           [XFile(file.path)],
           text: 'Hishabio Export: $fileName',
-          sharePositionOrigin: box!.localToGlobal(Offset.zero) & box.size,
+          sharePositionOrigin: box != null ? (box.localToGlobal(Offset.zero) & box.size) : null,
         );
       }
     } catch (e) {
@@ -326,7 +326,8 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
           if (boundary != null) {
             final image = await boundary.toImage(pixelRatio: 3.0);
             final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-            final pngBytes = byteData!.buffer.asUint8List();
+            if (byteData == null) continue;
+            final pngBytes = byteData.buffer.asUint8List();
             
             final tempDir = await getTemporaryDirectory();
             final file = File("${tempDir.path}/Hishabio_${entry.key}_$dateStr.jpg");
@@ -383,7 +384,10 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
   Widget _buildSavingsSectionJPG(List<SavingsGoal> savings, ThemeData theme) {
     return _buildJPGSectionContainer("Savings Goals", Icons.savings_rounded, theme, [
       if (savings.isEmpty) const Text("No active goals", style: TextStyle(color: Colors.grey))
-      else ...savings.map((s) => _buildReportItem(s.title, "${s.currentAmount}/${s.targetAmount}", "${((s.currentAmount/s.targetAmount)*100).toStringAsFixed(0)}%", theme)),
+      else ...savings.map((s) {
+        final pct = s.targetAmount > 0 ? ((s.currentAmount / s.targetAmount) * 100).clamp(0, 999) : 0;
+        return _buildReportItem(s.title, "${s.currentAmount}/${s.targetAmount}", "${pct.toStringAsFixed(0)}%", theme);
+      }),
     ]);
   }
 

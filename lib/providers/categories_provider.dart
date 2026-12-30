@@ -14,15 +14,17 @@ class CategoriesNotifier extends Notifier<List<CategoryModel>> {
 
   @override
   List<CategoryModel> build() {
-    ref.watch(profileManagerProvider);
+    final profileState = ref.watch(profileManagerProvider);
+    if (!Hive.isBoxOpen(_boxName)) return [];
     final box = Hive.box<CategoryModel>(_boxName);
-    if (box.isEmpty) {
+    if (box.isEmpty && !(profileState.activeProfile?.isReadOnlyViewer ?? false)) {
       Future.microtask(() => preseedDefaults());
     }
     return box.values.toList();
   }
 
   Future<void> addCategory(CategoryModel category) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<CategoryModel>(_boxName);
     await box.put(category.id, category);
     state = [
@@ -32,6 +34,7 @@ class CategoriesNotifier extends Notifier<List<CategoryModel>> {
   }
 
   Future<void> updateCategory(CategoryModel category) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<CategoryModel>(_boxName);
     await box.put(category.id, category);
     state = [
@@ -41,12 +44,15 @@ class CategoriesNotifier extends Notifier<List<CategoryModel>> {
   }
 
   Future<void> deleteCategory(String id) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<CategoryModel>(_boxName);
     await box.delete(id);
     state = state.where((cat) => cat.id != id).toList();
   }
 
   Future<void> preseedDefaults() async {
+    if (ref.read(profileManagerProvider).activeProfile?.isReadOnlyViewer ?? false) return;
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<CategoryModel>(_boxName);
     if (box.isEmpty) {
       final defaults = [
@@ -63,6 +69,7 @@ class CategoriesNotifier extends Notifier<List<CategoryModel>> {
   }
 
   Future<void> batchProcessCategories(List<Transaction> transactions) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<CategoryModel>(_boxName);
     final currentCategories = List<CategoryModel>.from(state);
     

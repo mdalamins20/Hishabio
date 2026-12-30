@@ -287,7 +287,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
                         firstDate: DateTime(2020),
                         lastDate: DateTime.now(),
                       );
-                      if (picked != null) {
+                      if (picked != null && mounted) {
                         setState(() {
                           _activeRange = range;
                           _customRange = picked;
@@ -909,7 +909,14 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> with Single
   }
 
   Future<void> _generatePDF(BuildContext context, WidgetRef ref) async {
-    final transactions = ref.read(transactionsProvider);
+    final activeProfileId = ref.read(profileManagerProvider).activeProfileId;
+    final String? fetchProfileId = _selectedProfileFilter == 'current'
+        ? activeProfileId
+        : (_selectedProfileFilter == 'all' ? null : _selectedProfileFilter);
+    final List<Transaction> transactions = ref
+            .read(analyticsTransactionsProvider(fetchProfileId))
+            .whenOrNull(data: (list) => list) ??
+        ref.read(transactionsProvider);
     final filtered = _getFilteredTransactions(transactions);
     final currency = ref.read(currencyProvider).symbol;
     

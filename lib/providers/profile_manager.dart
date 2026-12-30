@@ -247,7 +247,9 @@ class ProfileManagerNotifier extends Notifier<ProfileState> {
   }
 
   Future<void> reload() async {
-    state = _loadState();
+    final loaded = _loadState();
+    await HiveHelper.openProfileBoxes(loaded.activeProfileId);
+    state = loaded;
   }
 
   Future<void> switchProfile(String profileId) async {

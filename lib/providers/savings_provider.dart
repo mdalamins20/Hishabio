@@ -24,16 +24,19 @@ class SavingsGoalsNotifier extends Notifier<List<SavingsGoal>> {
     ref.watch(profileManagerProvider);
     
     ref.onDispose(() => _subscription?.cancel());
-    
+    if (!Hive.isBoxOpen(_boxName)) return [];
     final box = Hive.box<SavingsGoal>(_boxName);
     _subscription = box.watch().listen((_) {
-      state = box.values.toList();
+      if (Hive.isBoxOpen(_boxName)) {
+        state = box.values.toList();
+      }
     });
     
     return box.values.toList();
   }
 
   Future<void> addGoal(SavingsGoal goal) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<SavingsGoal>(_boxName);
     
     // Local first
@@ -42,6 +45,7 @@ class SavingsGoalsNotifier extends Notifier<List<SavingsGoal>> {
   }
 
   Future<void> updateGoal(SavingsGoal goal) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<SavingsGoal>(_boxName);
     
     // Local first
@@ -50,6 +54,7 @@ class SavingsGoalsNotifier extends Notifier<List<SavingsGoal>> {
   }
 
   Future<void> deleteGoal(String id) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<SavingsGoal>(_boxName);
     
     // Local first
@@ -58,6 +63,7 @@ class SavingsGoalsNotifier extends Notifier<List<SavingsGoal>> {
   }
 
   Future<void> addContribution(String id, double amount) async {
+    if (!Hive.isBoxOpen(_boxName)) return;
     final box = Hive.box<SavingsGoal>(_boxName);
     final goal = box.get(id);
     if (goal != null) {

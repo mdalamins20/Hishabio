@@ -86,23 +86,26 @@ class SyncLogDetailsScreen extends StatelessWidget {
   Widget _buildDetailSection(BuildContext context, String title, List<String> items, bool isDark) {
     if (items.isEmpty) return const SizedBox.shrink();
     
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Material(
         color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: isDark ? Colors.grey[800]! : Colors.grey[200]!),
-      ),
-      child: ExpansionTile(
-        title: Text(
-          '$title (${items.length})',
-          style: const TextStyle(fontWeight: FontWeight.bold),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: isDark ? Colors.grey[800]! : Colors.grey[200]!),
         ),
-        children: items.map((item) => ListTile(
-          dense: true,
-          leading: const Icon(Icons.circle, size: 8, color: AppTheme.primaryColor),
-          title: Text(item, style: const TextStyle(fontSize: 14)),
-        )).toList(),
+        child: ExpansionTile(
+          title: Text(
+            '$title (${items.length})',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          children: items.map((item) => ListTile(
+            dense: true,
+            leading: const Icon(Icons.circle, size: 8, color: AppTheme.primaryColor),
+            title: Text(item, style: const TextStyle(fontSize: 14)),
+          )).toList(),
+        ),
       ),
     );
   }

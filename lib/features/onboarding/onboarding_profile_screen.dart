@@ -45,7 +45,7 @@ class _OnboardingProfileScreenState extends ConsumerState<OnboardingProfileScree
         final appDir = await getApplicationDocumentsDirectory();
         final fileName = 'profile_${const Uuid().v4()}.jpg';
         final savedImage = await File(pickedFile.path).copy('${appDir.path}/$fileName');
-        
+        if (!mounted) return;
         setState(() {
           _imagePath = savedImage.path;
         });

@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:gal/gal.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../models/transaction.dart';
+import '../../providers/profile_manager.dart';
 import '../../core/theme/app_theme.dart';
 import 'add_transaction_screen.dart';
 
@@ -116,20 +117,21 @@ class _TransactionReceiptScreenState extends ConsumerState<TransactionReceiptScr
           centerTitle: true,
           iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
           actions: [
-            IconButton(
-              icon: const Icon(Icons.edit_outlined),
-              tooltip: 'Edit Transaction',
-              onPressed: () {
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => AddTransactionScreen(
-                      existingTransaction: widget.transaction,
+            if (!(ref.watch(profileManagerProvider).activeProfile?.isReadOnlyViewer ?? false))
+              IconButton(
+                icon: const Icon(Icons.edit_outlined),
+                tooltip: 'Edit Transaction',
+                onPressed: () {
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => AddTransactionScreen(
+                        existingTransaction: widget.transaction,
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
+                  );
+                },
+              ),
             const SizedBox(width: 8),
           ],
           systemOverlayStyle: SystemUiOverlayStyle(
@@ -246,7 +248,14 @@ class _TransactionReceiptScreenState extends ConsumerState<TransactionReceiptScr
                             const SizedBox(height: 40),
                             
                             // Detail Rows
-                            _buildDetailRow('Transaction ID', widget.transaction.id.substring(0, 10).toUpperCase(), theme),
+                            _buildDetailRow(
+                              'Transaction ID',
+                              (widget.transaction.id.length > 10
+                                      ? widget.transaction.id.substring(0, 10)
+                                      : widget.transaction.id)
+                                  .toUpperCase(),
+                              theme,
+                            ),
                             _buildDetailRow('Date', DateFormat('MMM dd, yyyy').format(widget.transaction.date), theme),
                             _buildDetailRow('Time', DateFormat('hh:mm a').format(widget.transaction.date), theme),
                             _buildDetailRow('Category', widget.transaction.category, theme),

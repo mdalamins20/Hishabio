@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
 import '../../models/note_model.dart';
 import '../../providers/notes_provider.dart';
+import '../../providers/profile_manager.dart';
 import '../../core/theme/app_theme.dart';
 
 class AddNoteScreen extends ConsumerStatefulWidget {
@@ -27,6 +28,8 @@ class _AddNoteScreenState extends ConsumerState<AddNoteScreen> {
   late String? _selectedFontFamily;
   final FocusNode _editorFocusNode = FocusNode();
   final ScrollController _editorScrollController = ScrollController();
+  bool _isClosing = false;
+  late bool _isReadOnly;
 
 
   int _wordCount = 0;
@@ -68,9 +71,11 @@ class _AddNoteScreenState extends ConsumerState<AddNoteScreen> {
       document = quill.Document();
     }
     
+    _isReadOnly = ref.read(profileManagerProvider).activeProfile?.isReadOnlyViewer ?? false;
     _quillController = quill.QuillController(
       document: document,
       selection: const TextSelection.collapsed(offset: 0),
+      readOnly: _isReadOnly,
     );
 
     _selectedColor = widget.existingNote?.colorHex ?? '#FFFFFF';
@@ -78,20 +83,27 @@ class _AddNoteScreenState extends ConsumerState<AddNoteScreen> {
     _isPinned = widget.existingNote?.isPinned ?? false;
     _selectedFontFamily = widget.existingNote?.fontFamily;
 
+    final initialText = _quillController.document.toPlainText().trim();
+    _charCount = initialText.length;
+    _wordCount = initialText.isEmpty ? 0 : initialText.split(RegExp(r'\s+')).length;
     _quillController.addListener(_updateCounts);
-    _updateCounts();
   }
 
   void _updateCounts() {
-    final text = _quillController.document.toPlainText();
+    if (!mounted) return;
+    final text = _quillController.document.toPlainText().trim();
+    final newChars = text.length;
+    final newWords = text.isEmpty ? 0 : text.split(RegExp(r'\s+')).length;
+    if (newChars == _charCount && newWords == _wordCount) return;
     setState(() {
-      _charCount = text.trim().length;
-      _wordCount = text.trim().isEmpty ? 0 : text.trim().split(RegExp(r'\s+')).length;
+      _charCount = newChars;
+      _wordCount = newWords;
     });
   }
 
   @override
   void dispose() {
+    _quillController.removeListener(_updateCounts);
     _titleController.dispose();
     _quillController.dispose();
     _editorFocusNode.dispose();
@@ -100,41 +112,47 @@ class _AddNoteScreenState extends ConsumerState<AddNoteScreen> {
   }
 
   void _saveNote() {
-    final title = _titleController.text.trim();
-    final plainText = _quillController.document.toPlainText().trim();
-    final content = jsonEncode(_quillController.document.toDelta().toJson());
+    if (_isClosing) return;
+    _isClosing = true;
 
-    if (title.isEmpty && plainText.isEmpty) {
-      Navigator.maybePop(context);
-      return;
+    if (!_isReadOnly) {
+      final title = _titleController.text.trim();
+      final plainText = _quillController.document.toPlainText().trim();
+      if (title.isNotEmpty || plainText.isNotEmpty) {
+        final content = jsonEncode(_quillController.document.toDelta().toJson());
+        final now = DateTime.now();
+        final note = NoteModel(
+          id: widget.existingNote?.id ?? const Uuid().v4(),
+          title: title,
+          content: content,
+          dateCreated: widget.existingNote?.dateCreated ?? now,
+          dateModified: now,
+          colorHex: _selectedColor,
+          isPinned: _isPinned,
+          fontFamily: _selectedFontFamily,
+        );
+        ref.read(notesProvider.notifier).addOrUpdateNote(note);
+      }
     }
 
-    final now = DateTime.now();
-    final note = NoteModel(
-      id: widget.existingNote?.id ?? const Uuid().v4(),
-      title: title,
-      content: content,
-      dateCreated: widget.existingNote?.dateCreated ?? now,
-      dateModified: now,
-      colorHex: _selectedColor,
-      isPinned: _isPinned,
-      fontFamily: _selectedFontFamily,
-    );
-
-    ref.read(notesProvider.notifier).addOrUpdateNote(note);
-    Navigator.maybePop(context);
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
   }
 
   Color _hexToColor(BuildContext context, String hexString) {
-    if (hexString.toUpperCase() == '#FFFFFF') {
-      return Theme.of(context).brightness == Brightness.dark 
-          ? const Color(0xFF0F172A) // Dark background
-          : Colors.white;
+    final fallback = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF0F172A)
+        : Colors.white;
+    final trimmed = hexString.trim();
+    if (trimmed.isEmpty || trimmed.toUpperCase() == '#FFFFFF') {
+      return fallback;
     }
     final buffer = StringBuffer();
-    if (hexString.length == 6 || hexString.length == 7) buffer.write('ff');
-    buffer.write(hexString.replaceFirst('#', ''));
-    return Color(int.parse(buffer.toString(), radix: 16));
+    if (trimmed.length == 6 || trimmed.length == 7) buffer.write('ff');
+    buffer.write(trimmed.replaceFirst('#', ''));
+    final parsed = int.tryParse(buffer.toString(), radix: 16);
+    return parsed != null ? Color(parsed) : fallback;
   }
 
   void _showColorPicker() {
@@ -314,36 +332,38 @@ class _AddNoteScreenState extends ConsumerState<AddNoteScreen> {
             icon: Icon(Icons.arrow_back_ios_new_rounded, color: textColor),
             onPressed: _saveNote,
           ),
-          actions: [
-            IconButton(
-              icon: Icon(
-                _isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined, 
-                color: textColor
-              ),
-              tooltip: 'Pin Note',
-              onPressed: () {
-                setState(() => _isPinned = !_isPinned);
-              },
-            ),
-            IconButton(
-              icon: Icon(Icons.color_lens_rounded, color: textColor),
-              tooltip: 'Change Color',
-              onPressed: _showColorPicker,
-            ),
-            IconButton(
-              icon: Icon(Icons.font_download_outlined, color: textColor),
-              tooltip: 'Change Font',
-              onPressed: _showFontPicker,
-            ),
-            Padding(
-              padding: const EdgeInsets.only(right: 8.0),
-              child: IconButton(
-                icon: Icon(Icons.check_circle_rounded, color: textColor, size: 28),
-                tooltip: 'Save',
-                onPressed: _saveNote,
-              ),
-            ),
-          ],
+          actions: _isReadOnly
+              ? const []
+              : [
+                  IconButton(
+                    icon: Icon(
+                      _isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined, 
+                      color: textColor
+                    ),
+                    tooltip: 'Pin Note',
+                    onPressed: () {
+                      setState(() => _isPinned = !_isPinned);
+                    },
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.color_lens_rounded, color: textColor),
+                    tooltip: 'Change Color',
+                    onPressed: _showColorPicker,
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.font_download_outlined, color: textColor),
+                    tooltip: 'Change Font',
+                    onPressed: _showFontPicker,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8.0),
+                    child: IconButton(
+                      icon: Icon(Icons.check_circle_rounded, color: textColor, size: 28),
+                      tooltip: 'Save',
+                      onPressed: _saveNote,
+                    ),
+                  ),
+                ],
         ),
         body: SafeArea(
           child: Column(
@@ -356,6 +376,7 @@ class _AddNoteScreenState extends ConsumerState<AddNoteScreen> {
                     children: [
                       TextField(
                         controller: _titleController,
+                        readOnly: _isReadOnly,
                         style: TextStyle(
                           fontFamily: _selectedFontFamily,
                           fontSize: 28,
@@ -425,8 +446,9 @@ class _AddNoteScreenState extends ConsumerState<AddNoteScreen> {
                   ),
                 ),
               ),
-              // Bottom Toolbar
-              Container(
+              // Bottom Toolbar (hidden for view-only shared profiles)
+              if (!_isReadOnly)
+                Container(
                 padding: EdgeInsets.only(
                   left: 16, 
                   right: 16, 
